@@ -1,1 +1,1527 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
 
+<head>
+  <meta charset="UTF-8">
+  <meta http-equiv="Content-Type" content="text/html; charset=UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Dashboard Executivo - Gestão de Frotas</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script src="https://unpkg.com/lucide@latest"></script>
+  <script>
+    // =========================================================================
+    // PONTE BIDIRECIONAL STREAMLIT
+    // =========================================================================
+    window.__stPendingRequests = {};
+    window.__stInitialDataLoaded = false;
+
+    function sendStreamlitMessage(type, data) {
+      window.parent.postMessage(Object.assign({ isStreamlitMessage: true, type: type }, data), "*");
+    }
+
+    function setStreamlitFrameHeight() {
+      const h = Math.max(document.documentElement.scrollHeight, document.body.scrollHeight, 900);
+      sendStreamlitMessage("streamlit:setFrameHeight", { height: h });
+    }
+
+    function chamarBackendStreamlit(endpoint, payload = {}) {
+      return new Promise((resolve, reject) => {
+        const requestId = "req_" + Date.now() + "_" + Math.random().toString(36).substring(2, 9);
+        window.__stPendingRequests[requestId] = { resolve, reject };
+        sendStreamlitMessage("streamlit:setComponentValue", {
+          value: {
+            request_id: requestId,
+            endpoint: endpoint,
+            payload: payload
+          }
+        });
+      });
+    }
+
+    const _originalFetch = window.fetch.bind(window);
+    window.fetch = async function(resource, options = {}) {
+      const url = typeof resource === "string" ? resource : (resource && resource.url ? resource.url : "");
+      if (url.startsWith("/api/action") || url.startsWith("/api/sync")) {
+        const endpoint = url.startsWith("/api/sync") ? "/api/sync" : "/api/action";
+        let payload = {};
+        if (options && options.body) {
+          if (options.body instanceof Blob) {
+            const txt = await options.body.text();
+            payload = txt ? JSON.parse(txt) : {};
+          } else if (typeof options.body === "string") {
+            payload = JSON.parse(options.body);
+          } else {
+            payload = options.body;
+          }
+        }
+        const data = await chamarBackendStreamlit(endpoint, payload);
+        const ok = data && data.status !== "error";
+        const jsonStr = JSON.stringify(data);
+        return new Response(jsonStr, {
+          status: ok ? 200 : 500,
+          statusText: ok ? "OK" : "Internal Server Error",
+          headers: { "Content-Type": "application/json; charset=utf-8" }
+        });
+      }
+      return _originalFetch(resource, options);
+    };
+
+    window.addEventListener("message", function(event) {
+      if (!event.data) return;
+
+      if (event.data.type === "frotas_sync_reply" && event.data.request_id) {
+        const reqId = event.data.request_id;
+        if (window.__stPendingRequests[reqId]) {
+          const resolver = window.__stPendingRequests[reqId];
+          delete window.__stPendingRequests[reqId];
+          resolver.resolve(event.data.data);
+        }
+        return;
+      }
+
+      if (event.data.type !== "streamlit:render") return;
+      const args = event.data.args || {};
+
+      if (args.api_response && args.api_response.request_id) {
+        const reqId = args.api_response.request_id;
+        if (window.__stPendingRequests[reqId]) {
+          const resolver = window.__stPendingRequests[reqId];
+          delete window.__stPendingRequests[reqId];
+          resolver.resolve(args.api_response.data);
+        }
+      }
+
+      if (!window.__stInitialDataLoaded && args.dados_frotas_b64) {
+        window.__stInitialDataLoaded = true;
+        if (typeof window.__inicializarAppComDadosStreamlit === "function") {
+          window.__inicializarAppComDadosStreamlit(args);
+        }
+      }
+      setTimeout(setStreamlitFrameHeight, 150);
+    });
+
+    window.addEventListener("load", function() {
+      sendStreamlitMessage("streamlit:componentReady", { apiVersion: 1 });
+      setStreamlitFrameHeight();
+      if (typeof ResizeObserver !== "undefined") {
+        const observer = new ResizeObserver(() => setStreamlitFrameHeight());
+        observer.observe(document.body);
+      }
+    });
+  </script>
+  <style>
+    body {
+      font-family: 'Inter', system-ui, -apple-system, sans-serif;
+      background-color: #f1f5f9;
+      color: #1e293b;
+      margin: 0;
+      padding: 0;
+    }
+
+    .kpi-card {
+      background-color: #ffffff;
+      border: 1px solid #e2e8f0;
+      transition: transform 0.2s ease, box-shadow 0.2s ease;
+    }
+
+    .kpi-card:hover {
+      transform: translateY(-2px);
+      box-shadow: 0 4px 6px -1px rgba(0, 0, 0, 0.05);
+    }
+
+    .nav-btn.active {
+      background-color: #0284c7;
+      color: #ffffff;
+      box-shadow: 0 4px 6px -1px rgba(2, 132, 199, 0.25);
+    }
+
+    .nav-btn.inactive {
+      background-color: #ffffff;
+      color: #64748b;
+      border: 1px solid #e2e8f0;
+    }
+  </style>
+</head>
+
+<body class="bg-slate-100 min-h-screen">
+
+  <!-- MODAL DE EDIÇÃO / FECHAMENTO DE VIAGEM -->
+  <div id="modalEditarViagem"
+    class="hidden fixed inset-0 z-50 bg-slate-900/60 backdrop-blur-sm flex items-center justify-center p-4 overflow-y-auto">
+    <div class="bg-white rounded-3xl p-6 sm:p-8 max-w-2xl w-full shadow-2xl border border-slate-200 space-y-5 my-8">
+      <div class="flex items-center justify-between pb-3 border-b border-slate-100">
+        <div class="flex items-center gap-3">
+          <div class="p-2.5 rounded-xl bg-sky-600 text-white shadow-md shadow-sky-600/20">
+            <i data-lucide="edit-3" class="w-5 h-5"></i>
+          </div>
+          <div>
+            <h3 class="text-base font-extrabold text-slate-900">Editar / Fechar Viagem</h3>
+            <p class="text-xs text-slate-500">Atualize os dados ou informe o retorno para encerrar a rota</p>
+          </div>
+        </div>
+        <button type="button" onclick="fecharModalEditarViagem()"
+          class="p-2 rounded-xl text-slate-400 hover:text-slate-700 hover:bg-slate-100 transition cursor-pointer">
+          <i data-lucide="x" class="w-5 h-5"></i>
+        </button>
+      </div>
+
+      <form id="formEditarViagem" onsubmit="salvarEdicaoViagem(event)" class="space-y-4">
+        <input type="hidden" id="editViagemId">
+
+        <div class="grid grid-cols-1 sm:grid-cols-3 gap-3 bg-slate-50 p-4 rounded-2xl border border-slate-200">
+          <div>
+            <label class="block text-[11px] font-bold text-slate-600 mb-1">Placa *</label>
+            <input type="text" id="editViagemPlaca" required
+              class="w-full text-xs font-mono font-bold uppercase rounded-xl border border-slate-300 bg-white px-3 py-2 text-slate-800">
+          </div>
+          <div>
+            <label class="block text-[11px] font-bold text-slate-600 mb-1">Veículo *</label>
+            <input type="text" id="editViagemVeiculo" required
+              class="w-full text-xs font-semibold rounded-xl border border-slate-300 bg-white px-3 py-2 text-slate-800">
+          </div>
+          <div>
+            <label class="block text-[11px] font-bold text-slate-600 mb-1">Registro de Viagem</label>
+            <input type="text" id="editViagemRegistro"
+              class="w-full text-xs font-mono rounded-xl border border-slate-300 bg-white px-3 py-2 text-slate-700">
+          </div>
+
+          <div class="sm:col-span-2">
+            <label class="block text-[11px] font-bold text-slate-600 mb-1">Condutor *</label>
+            <input type="text" id="editViagemCondutor" required
+              class="w-full text-xs font-semibold rounded-xl border border-slate-300 bg-white px-3 py-2 text-slate-800">
+          </div>
+          <div>
+            <label class="block text-[11px] font-bold text-slate-600 mb-1">Destino *</label>
+            <input type="text" id="editViagemDestino" required
+              class="w-full text-xs rounded-xl border border-slate-300 bg-white px-3 py-2 text-slate-800">
+          </div>
+        </div>
+
+        <div class="grid grid-cols-1 sm:grid-cols-3 gap-3 bg-sky-50/70 p-4 rounded-2xl border border-sky-200">
+          <div>
+            <label class="block text-[11px] font-bold text-sky-900 mb-1">Data Inicial *</label>
+            <input type="date" id="editViagemDataIni" required onchange="recalcularMetricasViagemModal()"
+              class="w-full text-xs rounded-xl border border-sky-300 bg-white px-3 py-2 text-slate-800">
+          </div>
+          <div>
+            <label class="block text-[11px] font-bold text-sky-900 mb-1">Hora Inicial *</label>
+            <input type="time" id="editViagemHoraIni" required onchange="recalcularMetricasViagemModal()"
+              class="w-full text-xs rounded-xl border border-sky-300 bg-white px-3 py-2 text-slate-800">
+          </div>
+          <div>
+            <label class="block text-[11px] font-bold text-sky-900 mb-1">Km Inicial *</label>
+            <input type="number" step="0.1" id="editViagemKmIni" required oninput="recalcularMetricasViagemModal()"
+              class="w-full text-xs font-bold rounded-xl border border-sky-300 bg-white px-3 py-2 text-slate-800">
+          </div>
+        </div>
+
+        <div class="grid grid-cols-1 sm:grid-cols-3 gap-3 bg-emerald-50/70 p-4 rounded-2xl border border-emerald-200">
+          <div>
+            <label class="block text-[11px] font-bold text-emerald-900 mb-1">Data Final (Fechamento)</label>
+            <input type="date" id="editViagemDataFim" onchange="recalcularMetricasViagemModal()"
+              class="w-full text-xs rounded-xl border border-emerald-300 bg-white px-3 py-2 text-slate-800">
+          </div>
+          <div>
+            <label class="block text-[11px] font-bold text-emerald-900 mb-1">Hora Final (Fechamento)</label>
+            <input type="time" id="editViagemHoraFim" onchange="recalcularMetricasViagemModal()"
+              class="w-full text-xs rounded-xl border border-emerald-300 bg-white px-3 py-2 text-slate-800">
+          </div>
+          <div>
+            <label class="block text-[11px] font-bold text-emerald-900 mb-1">Km Final (Fechamento)</label>
+            <input type="number" step="0.1" id="editViagemKmFim" placeholder="Informe p/ concluir"
+              oninput="recalcularMetricasViagemModal()"
+              class="w-full text-xs font-bold rounded-xl border border-emerald-300 bg-white px-3 py-2 text-emerald-900">
+          </div>
+
+          <div class="sm:col-span-2">
+            <label class="block text-[11px] font-bold text-slate-600 mb-1">KM Percorrido (Calculado)</label>
+            <input type="text" id="editViagemKmPercorrido" readonly
+              class="w-full text-xs font-mono font-bold rounded-xl border border-slate-300 bg-slate-100 px-3 py-2 text-slate-700">
+          </div>
+          <div>
+            <label class="block text-[11px] font-bold text-slate-600 mb-1">Tempo de Uso (Calculado)</label>
+            <input type="text" id="editViagemTempoUso" readonly
+              class="w-full text-xs font-mono font-bold rounded-xl border border-slate-300 bg-slate-100 px-3 py-2 text-slate-700">
+          </div>
+        </div>
+
+        <div class="flex items-center justify-end gap-3 pt-3 border-t border-slate-100">
+          <button type="button" onclick="fecharModalEditarViagem()"
+            class="px-4 py-2 rounded-xl border border-slate-300 bg-white text-xs font-semibold text-slate-600 hover:bg-slate-50 transition cursor-pointer">
+            Cancelar
+          </button>
+          <button type="submit" id="btnSalvarEdicaoViagem"
+            class="flex items-center gap-2 px-5 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold shadow-lg shadow-emerald-600/20 transition cursor-pointer">
+            <i data-lucide="check-circle" class="w-4 h-4"></i>
+            Salvar / Fechar Viagem
+          </button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- TELA INICIAL DE LOGIN -->
+  <div id="systemLoginScreen" class="w-full flex justify-center pt-8 sm:pt-12 px-4 pb-12">
+    <div class="max-w-md w-full bg-white p-8 sm:p-10 rounded-3xl border border-slate-200 shadow-2xl space-y-6">
+      <div class="text-center space-y-3">
+        <div
+          class="inline-flex items-center justify-center p-2 bg-white rounded-2xl border border-slate-200 shadow-sm mx-auto overflow-hidden"
+          style="height: 64px; min-width: 64px;">
+          <img id="loginLogoImg" alt="Logotipo" class="max-h-12 w-auto object-contain"
+            onload="this.classList.remove('hidden'); document.getElementById('loginFallbackIcon').classList.add('hidden');"
+            onerror="this.classList.add('hidden'); document.getElementById('loginFallbackIcon').classList.remove('hidden');">
+          <div id="loginFallbackIcon"
+            class="hidden w-12 h-12 bg-amber-700 text-white rounded-xl items-center justify-center font-black text-base">
+            🚚
+          </div>
+        </div>
+        <div>
+          <h2 class="text-xl font-black text-slate-900">Acesso ao Sistema</h2>
+          <p class="text-xs text-slate-500 mt-0.5">Painel Executivo — Gestão de Frotas</p>
+        </div>
+      </div>
+
+      <form id="globalLoginForm" accept-charset="UTF-8" onsubmit="realizarLoginGlobal(event)" class="space-y-4">
+        <div>
+          <label class="block text-xs font-bold text-slate-700 mb-1">Usuário para Login *</label>
+          <input type="text" id="globalLoginUser" placeholder="Digite seu usuário..." required
+            oninput="this.value = this.value.toLowerCase()"
+            class="w-full text-sm lowercase rounded-xl border border-slate-300 bg-slate-50 px-3.5 py-2.5 text-slate-800 focus:outline-none focus:ring-2 focus:ring-sky-500 font-medium">
+        </div>
+        <div>
+          <label class="block text-xs font-bold text-slate-700 mb-1">Senha *</label>
+          <input type="password" id="globalLoginPass" placeholder="••••••••" required
+            oninput="this.value = this.value.toLowerCase()"
+            class="w-full text-sm rounded-xl border border-slate-300 bg-slate-50 px-3.5 py-2.5 text-slate-800 focus:outline-none focus:ring-2 focus:ring-sky-500">
+        </div>
+        <div id="globalLoginErro"
+          class="hidden p-3 rounded-xl bg-rose-50 border border-rose-200 text-rose-700 text-xs font-semibold flex items-center gap-2">
+          <i data-lucide="alert-circle" class="w-4 h-4"></i>
+          <span>Usuário ou senha incorretos!</span>
+        </div>
+        <button type="submit"
+          class="w-full py-3 px-4 rounded-xl bg-sky-600 hover:bg-sky-700 text-white font-bold text-xs shadow-lg shadow-sky-600/25 transition flex items-center justify-center gap-2 cursor-pointer">
+          <i data-lucide="log-in" class="w-4 h-4"></i>
+          Entrar no Sistema
+        </button>
+      </form>
+    </div>
+  </div>
+
+  <!-- CONTAINER DO SISTEMA LOGADO -->
+  <div id="systemAppContainer" class="hidden">
+    <header class="sticky top-0 z-40 bg-white/95 border-b border-slate-200 backdrop-blur-md px-6 py-3">
+      <div class="max-w-7xl mx-auto flex flex-col md:flex-row justify-between items-center gap-4">
+        <div class="flex items-center gap-4">
+          <div
+            class="flex items-center justify-center p-1 bg-white rounded-xl border border-slate-200 shadow-sm overflow-hidden"
+            style="height: 54px; min-width: 54px;">
+            <img id="headerLogoImg" alt="Logotipo" class="max-h-12 w-auto object-contain"
+              onload="this.classList.remove('hidden'); document.getElementById('headerFallbackIcon').classList.add('hidden');"
+              onerror="this.classList.add('hidden'); document.getElementById('headerFallbackIcon').classList.remove('hidden');">
+            <div id="headerFallbackIcon"
+              class="hidden w-10 h-10 bg-amber-700 text-white rounded-lg items-center justify-center font-black text-sm">
+              🚚
+            </div>
+          </div>
+          <div>
+            <h1 class="text-xl font-bold tracking-tight text-slate-900 flex items-center gap-2">
+              Gestão de Frotas
+            </h1>
+            <p class="text-xs text-slate-500">Controle de Uso, Rotas & Quilometragem · <span id="headerTotalRegistros">0</span> viagens</p>
+          </div>
+        </div>
+
+        <div class="flex items-center gap-3 flex-wrap">
+          <div class="flex items-center gap-2 bg-slate-100 p-1.5 rounded-2xl border border-slate-200 flex-wrap">
+            <button id="navDashboardFrotas" type="button"
+              class="nav-btn active flex items-center gap-2 px-4 py-2 rounded-xl text-xs font-semibold transition cursor-pointer"
+              onclick="switchPage('dashboardFrotas')">
+              <i data-lucide="layout-dashboard" class="w-4 h-4"></i>
+              Dashboard Frotas
+            </button>
+            <button id="navUsuarios" type="button"
+              class="hidden nav-btn inactive flex items-center gap-2 px-4 py-2 rounded-xl text-xs font-semibold transition cursor-pointer"
+              onclick="switchPage('usuarios')">
+              <i data-lucide="user-cog" class="w-4 h-4"></i>
+              Usuários
+            </button>
+            <button type="button" onclick="executarRefresh()" title="Clique para recarregar do banco SQL"
+              class="inline-flex items-center px-3 py-1.5 rounded-xl text-xs font-semibold bg-emerald-50 text-emerald-800 border border-emerald-300 hover:bg-emerald-100 cursor-pointer transition">
+              <span class="w-2 h-2 rounded-full bg-emerald-500 mr-2 animate-pulse"></span> Sincronizar 🔄
+            </button>
+            <div
+              class="inline-flex items-center gap-2 px-3 py-1.5 rounded-xl text-xs font-semibold bg-emerald-50 text-emerald-800 border border-emerald-300">
+              <span class="w-2 h-2 rounded-full bg-emerald-500"></span>
+              <span id="labelHeaderOperador" class="font-bold">Operador</span>
+              <span id="badgeHeaderNivelAcesso"
+                class="text-[10px] font-bold bg-white/80 text-emerald-800 px-1.5 py-0.5 rounded-lg border border-emerald-200">Geral</span>
+            </div>
+            <button type="button" onclick="realizarLogoutGlobal()" title="Sair do Sistema"
+              class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-semibold bg-rose-50 text-rose-800 border border-rose-300 hover:bg-rose-100 cursor-pointer transition">
+              <i data-lucide="log-out" class="w-3.5 h-3.5"></i> Sair
+            </button>
+          </div>
+        </div>
+      </div>
+    </header>
+    <main class="max-w-7xl mx-auto px-3 sm:px-6 py-4 sm:py-5 space-y-6">
+
+      <!-- PÁGINA 1: DASHBOARD GESTÃO DE FROTAS -->
+      <div id="pageDashboardFrotas" class="space-y-6">
+
+        <!-- 5 CARDS KPIS PRINCIPAIS -->
+        <section class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-4">
+          <!-- 1. Total de Viagens -->
+          <div class="kpi-card p-4 rounded-2xl shadow-sm flex flex-col justify-between">
+            <div class="flex items-center justify-between">
+              <span class="text-[11px] font-bold text-slate-500 uppercase tracking-wider">Total de Viagens</span>
+              <span class="p-1.5 rounded-lg bg-sky-50 text-sky-600"><i data-lucide="route" class="w-4 h-4"></i></span>
+            </div>
+            <div class="mt-3">
+              <span id="kpiTotalViagens" class="text-2xl font-black tracking-tight text-slate-800">0</span>
+              <p class="text-[11px] text-slate-400 mt-0.5">Histórico acumulado</p>
+            </div>
+          </div>
+
+          <!-- 2. Veículos em Aberto -->
+          <div class="kpi-card p-4 rounded-2xl shadow-sm flex flex-col justify-between border-amber-300 bg-amber-50/30">
+            <div class="flex items-center justify-between">
+              <span class="text-[11px] font-bold text-amber-700 uppercase tracking-wider">Veículos em Aberto</span>
+              <span class="p-1.5 rounded-lg bg-amber-100 text-amber-700"><i data-lucide="navigation" class="w-4 h-4 animate-pulse"></i></span>
+            </div>
+            <div class="mt-3">
+              <span id="kpiVeiculosAbertos" class="text-2xl font-black tracking-tight text-amber-700">0</span>
+              <p class="text-[11px] text-amber-600 font-medium mt-0.5">Em trânsito agora</p>
+            </div>
+          </div>
+
+          <!-- 3. Km Total Rodado -->
+          <div class="kpi-card p-4 rounded-2xl shadow-sm flex flex-col justify-between border-emerald-200">
+            <div class="flex items-center justify-between">
+              <span class="text-[11px] font-bold text-emerald-700 uppercase tracking-wider">Km Total Rodado</span>
+              <span class="p-1.5 rounded-lg bg-emerald-50 text-emerald-600"><i data-lucide="gauge" class="w-4 h-4"></i></span>
+            </div>
+            <div class="mt-3">
+              <span id="kpiKmTotalRodado" class="text-2xl font-black tracking-tight text-emerald-700">0 km</span>
+              <p class="text-[11px] text-slate-400 mt-0.5">Viagens concluídas</p>
+            </div>
+          </div>
+
+          <!-- 4. Média Km / Viagem -->
+          <div class="kpi-card p-4 rounded-2xl shadow-sm flex flex-col justify-between border-indigo-200">
+            <div class="flex items-center justify-between">
+              <span class="text-[11px] font-bold text-indigo-700 uppercase tracking-wider">Média Km / Viagem</span>
+              <span class="p-1.5 rounded-lg bg-indigo-50 text-indigo-600"><i data-lucide="trending-up" class="w-4 h-4"></i></span>
+            </div>
+            <div class="mt-3">
+              <span id="kpiMediaKmViagem" class="text-2xl font-black tracking-tight text-indigo-700">0 km</span>
+              <p class="text-[11px] text-slate-400 mt-0.5">Média por percurso</p>
+            </div>
+          </div>
+
+          <!-- 5. Viagens Concluídas -->
+          <div class="kpi-card p-4 rounded-2xl shadow-sm flex flex-col justify-between border-cyan-200">
+            <div class="flex items-center justify-between">
+              <span class="text-[11px] font-bold text-cyan-700 uppercase tracking-wider">Viagens Concluídas</span>
+              <span class="p-1.5 rounded-lg bg-cyan-50 text-cyan-600"><i data-lucide="check-circle-2" class="w-4 h-4"></i></span>
+            </div>
+            <div class="mt-3 flex items-baseline justify-between">
+              <div>
+                <span id="kpiViagensConcluidas" class="text-2xl font-black tracking-tight text-slate-800">0</span>
+                <p class="text-[11px] text-slate-400 mt-0.5">% de finalização</p>
+              </div>
+              <span id="kpiViagensConcluidasPct"
+                class="text-xs font-bold px-2 py-0.5 rounded-md bg-cyan-100 text-cyan-800">0%</span>
+            </div>
+          </div>
+        </section>
+
+        <!-- SEÇÃO: VEÍCULOS EM ABERTO (ATUALMENTE EM TRÂNSITO) -->
+        <section class="bg-white p-5 rounded-2xl border border-amber-200 shadow-sm space-y-4">
+          <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-3 border-b border-slate-100">
+            <div class="flex items-center gap-3">
+              <div class="p-2.5 rounded-xl bg-amber-100 text-amber-700">
+                <i data-lucide="truck" class="w-5 h-5"></i>
+              </div>
+              <div>
+                <h2 class="text-base font-extrabold text-slate-900 flex items-center gap-2">
+                  Veículos em Aberto (Atualmente em Trânsito)
+                  <span id="badgeQtdEmTransito"
+                    class="text-xs font-bold px-2.5 py-0.5 rounded-full bg-amber-100 text-amber-800 border border-amber-300">
+                    0 em rota
+                  </span>
+                </h2>
+                <p class="text-xs text-slate-500">Rotas sem data/km final registrado. Clique em "Editar / Fechar Viagem" para encerrar manualmente.</p>
+              </div>
+            </div>
+          </div>
+
+          <div id="gridVeiculosEmAberto" class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
+            <div class="col-span-full text-center py-8 text-slate-400 text-xs font-semibold">
+              Nenhum veículo em trânsito no momento.
+            </div>
+          </div>
+        </section>
+
+        <!-- SEÇÃO: CARROS UTILIZADOS NO DIA -->
+        <section class="bg-white p-5 rounded-2xl border border-slate-200 shadow-sm space-y-4">
+          <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-3 border-b border-slate-100">
+            <div class="flex items-center gap-3">
+              <div class="p-2.5 rounded-xl bg-sky-100 text-sky-700">
+                <i data-lucide="calendar-check" class="w-5 h-5"></i>
+              </div>
+              <div>
+                <h2 class="text-base font-extrabold text-slate-900 flex items-center gap-2">
+                  Carros Utilizados no Dia
+                  <span id="badgeQtdCarrosDia"
+                    class="text-xs font-bold px-2.5 py-0.5 rounded-full bg-sky-50 text-sky-700 border border-sky-200">
+                    0 viagem(ns)
+                  </span>
+                </h2>
+                <p class="text-xs text-slate-500">Detalhamento completo das viagens iniciadas ou encerradas na data selecionada</p>
+              </div>
+            </div>
+
+            <div class="flex items-center gap-2 flex-wrap">
+              <label class="text-xs font-bold text-slate-600">Data em Foco:</label>
+              <input type="date" id="filterDataCarrosDia" onchange="renderizarCardsCarrosNoDia()"
+                class="text-xs font-semibold rounded-xl border border-slate-300 bg-slate-50 px-3 py-1.5 text-slate-800 focus:outline-none focus:ring-2 focus:ring-sky-500">
+              <button type="button" onclick="focarDataHojeCarrosDia()"
+                class="px-3 py-1.5 rounded-xl bg-sky-50 hover:bg-sky-100 text-sky-700 border border-sky-200 text-xs font-bold transition cursor-pointer">
+                Hoje
+              </button>
+            </div>
+          </div>
+
+          <div id="gridCarrosUtilizadosDia" class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
+            <div class="col-span-full text-center py-8 text-slate-400 text-xs font-semibold">
+              Nenhuma viagem registrada para a data selecionada.
+            </div>
+          </div>
+        </section>
+
+      </div>
+
+      <!-- ========================================================================= -->
+      <!-- PÁGINA 2: CADASTRO DE USUÁRIOS (usuario_frota)                            -->
+      <!-- ========================================================================= -->
+      <div id="pageUsuarios" class="hidden space-y-6">
+        <div class="bg-white rounded-2xl shadow-sm border border-slate-200 p-6">
+          <div class="flex flex-wrap items-center justify-between gap-3 mb-5 pb-4 border-b border-slate-100">
+            <div>
+              <h2 class="text-lg font-extrabold text-slate-800">Cadastro e Controle de Usuários</h2>
+              <p class="text-xs text-slate-500">Gerencie acessos do sistema (login gerado automaticamente a partir do nome completo).</p>
+            </div>
+            <span id="badgeModoUsuario" class="px-3 py-1 rounded-full text-xs font-bold bg-amber-100 text-amber-800">
+              Modo: Novo Cadastro
+            </span>
+          </div>
+
+          <form id="formCadastroUsuario" onsubmit="salvarUsuarioSistema(event)"
+            class="grid grid-cols-1 md:grid-cols-12 gap-4">
+            <input type="hidden" id="usrEditId" value="">
+            <input type="hidden" id="usrEditOriginal" value="">
+
+            <div class="md:col-span-4">
+              <label class="block text-xs font-bold text-slate-700 mb-1">Nome Completo *</label>
+              <input type="text" id="usrNome" required placeholder="Ex: João Silva" oninput="atualizarPreviewUsuario()"
+                onblur="formatarCampoNomeUsuario()"
+                class="w-full px-3 py-2 text-sm border border-slate-300 rounded-xl focus:ring-2 focus:ring-amber-500 focus:border-amber-500 outline-none">
+            </div>
+
+            <div class="md:col-span-3">
+              <label class="block text-xs font-bold text-slate-700 mb-1">Usuário (Automático) *</label>
+              <input type="text" id="usrLogin" required readonly placeholder="jsilva"
+                class="w-full px-3 py-2 text-sm bg-slate-100 text-slate-700 font-mono font-bold border border-slate-300 rounded-xl outline-none cursor-not-allowed">
+              <span class="text-[11px] text-slate-400">1ª letra do nome + último sobrenome</span>
+            </div>
+
+            <div class="md:col-span-2">
+              <label class="block text-xs font-bold text-slate-700 mb-1">Senha (Numérica) *</label>
+              <input type="password" id="usrSenha" required inputmode="numeric" pattern="[0-9]+" maxlength="12"
+                placeholder="Somente números" oninput="this.value = this.value.replace(/\D/g, '')"
+                class="w-full px-3 py-2 text-sm border border-slate-300 rounded-xl focus:ring-2 focus:ring-amber-500 focus:border-amber-500 outline-none">
+            </div>
+
+            <div class="md:col-span-3">
+              <label class="block text-xs font-bold text-slate-700 mb-1">Nível de Acesso *</label>
+              <select id="usrAcesso" required
+                class="w-full px-3 py-2 text-sm border border-slate-300 rounded-xl bg-white focus:ring-2 focus:ring-amber-500 focus:border-amber-500 outline-none">
+                <option value="Atendente">Atendente (Acesso Operacional)</option>
+                <option value="Geral">Geral (Acesso Total)</option>
+              </select>
+            </div>
+
+            <div class="md:col-span-12 flex flex-wrap items-center justify-end gap-2 pt-2">
+              <button type="button" onclick="limparFormularioUsuario()"
+                class="px-4 py-2 text-xs font-bold text-slate-600 bg-slate-100 hover:bg-slate-200 rounded-xl transition cursor-pointer">
+                Limpar / Cancelar Edição
+              </button>
+              <button type="submit" id="btnSalvarUsuario"
+                class="px-5 py-2 text-xs font-bold text-white bg-amber-700 hover:bg-amber-800 rounded-xl shadow-sm transition cursor-pointer">
+                Salvar Usuário
+              </button>
+            </div>
+          </form>
+        </div>
+
+        <div class="bg-white rounded-2xl shadow-sm border border-slate-200 overflow-hidden">
+          <div class="px-6 py-4 border-b border-slate-100 flex items-center justify-between">
+            <h3 class="text-sm font-extrabold text-slate-800">Usuários Cadastrados</h3>
+            <span id="contadorUsuarios" class="text-xs font-semibold text-slate-500">0 usuários</span>
+          </div>
+          <div class="overflow-x-auto">
+            <table class="w-full text-left border-collapse">
+              <thead>
+                <tr class="bg-slate-50 text-slate-600 text-[11px] uppercase tracking-wider border-b border-slate-200">
+                  <th class="py-3 px-4 font-bold">Nome</th>
+                  <th class="py-3 px-4 font-bold">Usuário</th>
+                  <th class="py-3 px-4 font-bold">Senha</th>
+                  <th class="py-3 px-4 font-bold">Acesso</th>
+                  <th class="py-3 px-4 font-bold text-right">Ações</th>
+                </tr>
+              </thead>
+              <tbody id="tbodyUsuarios" class="divide-y divide-slate-100 text-xs text-slate-700"></tbody>
+            </table>
+          </div>
+        </div>
+      </div>
+
+    </main>
+  </div>
+
+  <script>
+    lucide.createIcons();
+
+    const BACKEND_API_URL = "/api/action";
+
+    function decodificarBase64Utf8(b64Str) {
+      if (!b64Str) return {};
+      const binString = atob(b64Str.trim());
+      const bytes = new Uint8Array(binString.length);
+      for (let i = 0; i < binString.length; i++) {
+        bytes[i] = binString.charCodeAt(i);
+      }
+      const jsonUtf8 = new TextDecoder('utf-8').decode(bytes);
+      return JSON.parse(jsonUtf8);
+    }
+
+    let dadosFrotas = {};
+    let listaViagensFrotas = [];
+
+    let operadorLogado = "";
+    let loginUsuarioConectado = "";
+    let nivelAcessoLogado = "";
+
+    try {
+      operadorLogado = sessionStorage.getItem('frotas_operador_conectado') || "";
+      loginUsuarioConectado = sessionStorage.getItem('frotas_usuario_login') || "";
+      nivelAcessoLogado = sessionStorage.getItem('frotas_nivel_acesso') || "";
+    } catch (e) { }
+
+    function obterDataHojeIsoLocal() {
+      const hoje = new Date();
+      const pad = (n) => String(n).padStart(2, '0');
+      return `${hoje.getFullYear()}-${pad(hoje.getMonth() + 1)}-${pad(hoje.getDate())}`;
+    }
+
+    function obterHoraAgoraLocal() {
+      const agora = new Date();
+      const pad = (n) => String(n).padStart(2, '0');
+      return `${pad(agora.getHours())}:${pad(agora.getMinutes())}`;
+    }
+
+    function dataIsoParaPtBr(isoStr) {
+      if (!isoStr) return '-';
+      const s = String(isoStr).trim();
+      if (/^\d{4}-\d{2}-\d{2}/.test(s)) {
+        const [a, m, d] = s.substring(0, 10).split('-');
+        return `${d}/${m}/${a}`;
+      }
+      return s;
+    }
+
+    function parseDateToYMD(dStr) {
+      if (!dStr) return '';
+      const s = String(dStr).trim();
+      if (/^\d{4}-\d{2}-\d{2}/.test(s)) return s.substring(0, 10);
+      const parts = s.split(/[/ -]/);
+      if (parts.length === 3) {
+        if (parts[2].length === 4) return `${parts[2]}-${parts[1].padStart(2, '0')}-${parts[0].padStart(2, '0')}`;
+        if (parts[0].length === 4) return `${parts[0]}-${parts[1].padStart(2, '0')}-${parts[2].padStart(2, '0')}`;
+      }
+      return '';
+    }
+
+    function formatarNumeroBr(val, casas = 1) {
+      const n = Number(val) || 0;
+      return n.toLocaleString('pt-BR', { minimumFractionDigits: casas, maximumFractionDigits: casas });
+    }
+
+    function isViagemEmAberto(v) {
+      const temDataFim = v.data_final && String(v.data_final).trim() !== '';
+      const temKmFim = v.km_final !== null && v.km_final !== undefined && String(v.km_final).trim() !== '' && Number(v.km_final) > 0;
+      return !(temDataFim && temKmFim);
+    }
+    // =========================================================================
+    // INÍCIO: Permissões, Login e Navegação
+    // =========================================================================
+    function aplicarPermissoesPorPerfil() {
+      const isGeral = String(nivelAcessoLogado || '').trim().toLowerCase() === 'geral';
+      const btnUsuarios = document.getElementById('navUsuarios');
+      if (btnUsuarios) {
+        btnUsuarios.classList.toggle('hidden', !isGeral);
+      }
+      const badgeHeader = document.getElementById('badgeHeaderNivelAcesso');
+      if (badgeHeader) badgeHeader.innerText = nivelAcessoLogado || 'Atendente';
+    }
+
+    function verificarEstadoAutenticacao() {
+      const loginScreen = document.getElementById('systemLoginScreen');
+      const appContainer = document.getElementById('systemAppContainer');
+
+      if (!operadorLogado) {
+        loginScreen.classList.remove('hidden');
+        appContainer.classList.add('hidden');
+      } else {
+        loginScreen.classList.add('hidden');
+        appContainer.classList.remove('hidden');
+
+        document.getElementById('labelHeaderOperador').innerText = operadorLogado;
+        aplicarPermissoesPorPerfil();
+
+        let abaDesejada = 'dashboardFrotas';
+        try {
+          abaDesejada = sessionStorage.getItem('aba_ativa_frotas') || 'dashboardFrotas';
+        } catch (e) { }
+
+        const isGeral = String(nivelAcessoLogado || '').trim().toLowerCase() === 'geral';
+        if (!isGeral && abaDesejada === 'usuarios') {
+          abaDesejada = 'dashboardFrotas';
+        }
+
+        switchPage(abaDesejada);
+      }
+      lucide.createIcons();
+      setTimeout(setStreamlitFrameHeight, 150);
+    }
+
+    function realizarLoginGlobal(e) {
+      if (e && typeof e.preventDefault === 'function') {
+        e.preventDefault();
+        e.stopPropagation();
+      }
+
+      try {
+        const userEl = document.getElementById('globalLoginUser');
+        const passEl = document.getElementById('globalLoginPass');
+        const erroBox = document.getElementById('globalLoginErro');
+
+        const u = (userEl ? userEl.value : '').trim().toLowerCase();
+        const p = (passEl ? passEl.value : '').trim().toLowerCase();
+
+        const listaUsuarios = (dadosFrotas && Array.isArray(dadosFrotas.usuarios)) ? dadosFrotas.usuarios : [];
+
+        if (listaUsuarios.length === 0) {
+          alert('⚠️ Atenção: Nenhum usuário foi carregado da tabela usuario_frota.');
+          return false;
+        }
+
+        const userValido = listaUsuarios.find(x => {
+          const usrBanco = String(x.usuario || x.Usuario || '').trim().toLowerCase();
+          const senBanco = String(x.senha || x.Senha || '').trim().toLowerCase();
+          return usrBanco === u && senBanco === p;
+        });
+
+        if (userValido) {
+          if (erroBox) erroBox.classList.add('hidden');
+          operadorLogado = String(userValido.nome || userValido.Nome || userValido.usuario || u);
+          loginUsuarioConectado = String(userValido.usuario || u);
+          nivelAcessoLogado = String(userValido.acesso || userValido.Acesso || "Atendente");
+
+          try {
+            sessionStorage.setItem('frotas_operador_conectado', operadorLogado);
+            sessionStorage.setItem('frotas_usuario_login', loginUsuarioConectado);
+            sessionStorage.setItem('frotas_nivel_acesso', nivelAcessoLogado);
+            sessionStorage.setItem('aba_ativa_frotas', 'dashboardFrotas');
+          } catch (storageErr) { }
+
+          verificarEstadoAutenticacao();
+        } else {
+          if (erroBox) {
+            erroBox.classList.remove('hidden');
+          } else {
+            alert('Usuário ou senha incorretos!');
+          }
+        }
+      } catch (err) {
+        console.error('Erro crítico no login:', err);
+        alert('❌ Erro ao executar login: ' + err.message);
+      }
+      return false;
+    }
+
+    function realizarLogoutGlobal() {
+      operadorLogado = "";
+      loginUsuarioConectado = "";
+      nivelAcessoLogado = "";
+      try {
+        sessionStorage.removeItem('frotas_operador_conectado');
+        sessionStorage.removeItem('frotas_usuario_login');
+        sessionStorage.removeItem('frotas_nivel_acesso');
+        sessionStorage.removeItem('aba_ativa_frotas');
+      } catch (e) { }
+      document.getElementById('globalLoginForm').reset();
+      verificarEstadoAutenticacao();
+    }
+
+    function switchPage(page) {
+      const isGeral = String(nivelAcessoLogado || '').trim().toLowerCase() === 'geral';
+
+      if (page === 'usuarios' && !isGeral) {
+        alert('⛔ Acesso Restrito:\nSeu perfil não tem permissão para acessar esta página.');
+        switchPage('dashboardFrotas');
+        return;
+      }
+      try {sessionStorage.setItem('aba_ativa_frotas', page);} catch (e) { }
+
+      const pages = {
+        dashboardFrotas: document.getElementById('pageDashboardFrotas'),
+        usuarios: document.getElementById('pageUsuarios')
+      };
+      const buttons = {
+        dashboardFrotas: document.getElementById('navDashboardFrotas'),
+        usuarios: document.getElementById('navUsuarios')
+      };
+
+      Object.keys(pages).forEach(key => {
+        if (pages[key]) pages[key].classList.add('hidden');
+        if (buttons[key]) {
+          buttons[key].classList.remove('active');
+          buttons[key].classList.add('inactive');
+        }
+      });
+
+      if (pages[page]) {
+        pages[page].classList.remove('hidden');
+      }
+      if (buttons[page]) {
+        buttons[page].classList.add('active');
+        buttons[page].classList.remove('inactive');
+      }
+
+      if (page === 'dashboardFrotas') {
+        atualizarDashboardFrotas();
+      } else if (page === 'usuarios') {
+        renderizarTabelaUsuarios();
+      }
+      lucide.createIcons();
+      setTimeout(setStreamlitFrameHeight, 150);
+    }
+
+    // =========================================================================
+    // INÍCIO: KPIs e Cards de Controle de Uso
+    // =========================================================================
+    function focarDataHojeCarrosDia() {
+      const inputData = document.getElementById('filterDataCarrosDia');
+      if (inputData) {
+        inputData.value = obterDataHojeIsoLocal();
+        renderizarCardsCarrosNoDia();
+      }
+    }
+
+    function atualizarDashboardFrotas() {
+      const totalViagens = listaViagensFrotas.length;
+      const viagensAbertas = listaViagensFrotas.filter(isViagemEmAberto);
+      const viagensConcluidas = listaViagensFrotas.filter(v => !isViagemEmAberto(v));
+
+      let kmTotalRodado = 0;
+      viagensConcluidas.forEach(v => {
+        const kmPerc = Number(v.km_percorrido);
+        if (!isNaN(kmPerc) && kmPerc > 0) {
+          kmTotalRodado += kmPerc;
+        } else {
+          const diff = (Number(v.km_final) || 0) - (Number(v.km_inicial) || 0);
+          if (diff > 0) kmTotalRodado += diff;
+        }
+      });
+
+      const mediaKm = viagensConcluidas.length > 0 ? (kmTotalRodado / viagensConcluidas.length) : 0;
+      const pctConcluidas = totalViagens > 0 ? Math.round((viagensConcluidas.length / totalViagens) * 100) : 0;
+
+      document.getElementById('headerTotalRegistros').innerText = totalViagens.toLocaleString('pt-BR');
+      document.getElementById('kpiTotalViagens').innerText = totalViagens.toLocaleString('pt-BR');
+      document.getElementById('kpiVeiculosAbertos').innerText = viagensAbertas.length.toLocaleString('pt-BR');
+      document.getElementById('kpiKmTotalRodado').innerText = formatarNumeroBr(kmTotalRodado, 1) + ' km';
+      document.getElementById('kpiMediaKmViagem').innerText = formatarNumeroBr(mediaKm, 1) + ' km';
+      document.getElementById('kpiViagensConcluidas').innerText = viagensConcluidas.length.toLocaleString('pt-BR');
+      document.getElementById('kpiViagensConcluidasPct').innerText = pctConcluidas + '%';
+
+      renderizarCardsVeiculosEmAberto(viagensAbertas);
+      renderizarCardsCarrosNoDia();
+      lucide.createIcons();
+      setTimeout(setStreamlitFrameHeight, 150);
+    }
+
+    function renderizarCardsVeiculosEmAberto(viagensAbertas) {
+      const grid = document.getElementById('gridVeiculosEmAberto');
+      const badge = document.getElementById('badgeQtdEmTransito');
+      if (!grid) return;
+
+      if (badge) {
+        badge.innerText = `${viagensAbertas.length} em rota`;
+      }
+
+      if (viagensAbertas.length === 0) {
+        grid.innerHTML = `
+          <div class="col-span-full text-center py-8 text-slate-400 text-xs font-semibold bg-slate-50 rounded-2xl border border-dashed border-slate-200">
+            Nenhum veículo em trânsito no momento. Todas as rotas foram encerradas.
+          </div>
+        `;
+        return;
+      }
+
+      grid.innerHTML = viagensAbertas.map(v => {
+        const hrIni = v.hora_inicial ? String(v.hora_inicial).substring(0, 5) : '--:--';
+        return `
+          <div class="rounded-2xl border border-amber-300 bg-amber-50/40 p-4 shadow-sm flex flex-col justify-between space-y-3 hover:shadow-md transition">
+            <div class="space-y-2.5">
+              <div class="flex items-start justify-between gap-2">
+                <div>
+                  <span class="inline-block font-mono text-xs font-black px-2.5 py-0.5 rounded-lg bg-slate-900 text-white tracking-wider">
+                    ${v.placa || 'SEM PLACA'}
+                  </span>
+                  <h3 class="text-sm font-extrabold text-slate-900 mt-1">${v.veiculo || 'Veículo não informado'}</h3>
+                </div>
+                <span class="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-bold bg-amber-100 text-amber-800 border border-amber-300">
+                  <span class="w-1.5 h-1.5 rounded-full bg-amber-600 animate-ping"></span>
+                  Em Trânsito
+                </span>
+              </div>
+
+              <div class="grid grid-cols-2 gap-2 text-xs bg-white p-3 rounded-xl border border-amber-200/80">
+                <div>
+                  <span class="text-[10px] font-bold text-slate-400 uppercase block">Condutor</span>
+                  <span class="font-bold text-slate-800">${v.condutor || '-'}</span>
+                </div>
+                <div>
+                  <span class="text-[10px] font-bold text-slate-400 uppercase block">Destino</span>
+                  <span class="font-semibold text-slate-700">${v.destino || '-'}</span>
+                </div>
+                <div>
+                  <span class="text-[10px] font-bold text-slate-400 uppercase block">Saída (Data / Hora)</span>
+                  <span class="font-semibold text-slate-700">${dataIsoParaPtBr(v.data_inicial)} às ${hrIni}</span>
+                </div>
+                <div>
+                  <span class="text-[10px] font-bold text-slate-400 uppercase block">Km Inicial</span>
+                  <span class="font-mono font-bold text-sky-700">${formatarNumeroBr(v.km_inicial, 1)} km</span>
+                </div>
+                <div class="col-span-2 pt-1 border-t border-slate-100 flex items-center justify-between">
+                  <span class="text-[10px] font-bold text-slate-400 uppercase">Registro de Viagem:</span>
+                  <span class="font-mono text-[11px] font-bold text-slate-600">${v.registro_de_viagem || '#' + v.id}</span>
+                </div>
+              </div>
+            </div>
+
+            <button type="button" onclick="abrirModalEditarViagem(${v.id}, true)"
+              class="w-full py-2.5 px-3 rounded-xl bg-amber-600 hover:bg-amber-700 text-white text-xs font-bold shadow-sm transition flex items-center justify-center gap-2 cursor-pointer">
+              <i data-lucide="check-square" class="w-4 h-4"></i>
+              Editar / Fechar Viagem
+            </button>
+          </div>
+        `;
+      }).join('');
+    }
+
+    function renderizarCardsCarrosNoDia() {
+      const grid = document.getElementById('gridCarrosUtilizadosDia');
+      const badge = document.getElementById('badgeQtdCarrosDia');
+      const inputData = document.getElementById('filterDataCarrosDia');
+      if (!grid || !inputData) return;
+
+      const dataFoco = inputData.value || obterDataHojeIsoLocal();
+
+      const viagensDoDia = listaViagensFrotas.filter(v => {
+        const dtIni = parseDateToYMD(v.data_inicial);
+        const dtFim = parseDateToYMD(v.data_final);
+        return dtIni === dataFoco || dtFim === dataFoco;
+      });
+
+      if (badge) {
+        badge.innerText = `${viagensDoDia.length} viagem(ns) em ${dataIsoParaPtBr(dataFoco)}`;
+      }
+
+      if (viagensDoDia.length === 0) {
+        grid.innerHTML = `
+          <div class="col-span-full text-center py-8 text-slate-400 text-xs font-semibold bg-slate-50 rounded-2xl border border-dashed border-slate-200">
+            Nenhum carro utilizado na data ${dataIsoParaPtBr(dataFoco)}.
+          </div>
+        `;
+        lucide.createIcons();
+        setTimeout(setStreamlitFrameHeight, 100);
+        return;
+      }
+
+      grid.innerHTML = viagensDoDia.map(v => {
+        const aberto = isViagemEmAberto(v);
+        const hrIni = v.hora_inicial ? String(v.hora_inicial).substring(0, 5) : '--:--';
+        const hrFim = v.hora_final ? String(v.hora_final).substring(0, 5) : '--:--';
+        const kmPerc = Number(v.km_percorrido) > 0
+          ? Number(v.km_percorrido)
+          : (!aberto ? Math.max(0, (Number(v.km_final) || 0) - (Number(v.km_inicial) || 0)) : 0);
+
+        const badgeStatus = aberto
+          ? `<span class="px-2 py-0.5 rounded-full text-[10px] font-bold bg-amber-100 text-amber-800 border border-amber-300">Em Aberto</span>`
+          : `<span class="px-2 py-0.5 rounded-full text-[10px] font-bold bg-emerald-100 text-emerald-800 border border-emerald-300">Concluída</span>`;
+
+        const borderClass = aberto ? 'border-amber-200 bg-amber-50/20' : 'border-slate-200 bg-white';
+
+        return `
+          <div class="rounded-2xl border ${borderClass} p-4 shadow-sm flex flex-col justify-between space-y-3 hover:shadow-md transition">
+            <div class="space-y-2.5">
+              <div class="flex items-start justify-between gap-2">
+                <div>
+                  <span class="inline-block font-mono text-xs font-black px-2.5 py-0.5 rounded-lg bg-sky-700 text-white tracking-wider">
+                    ${v.placa || 'SEM PLACA'}
+                  </span>
+                  <h3 class="text-sm font-extrabold text-slate-900 mt-1">${v.veiculo || 'Veículo não informado'}</h3>
+                </div>
+                ${badgeStatus}
+              </div>
+
+              <div class="grid grid-cols-2 gap-2 text-xs bg-slate-50 p-3 rounded-xl border border-slate-200/80">
+                <div>
+                  <span class="text-[10px] font-bold text-slate-400 uppercase block">Condutor</span>
+                  <span class="font-bold text-slate-800">${v.condutor || '-'}</span>
+                </div>
+                <div>
+                  <span class="text-[10px] font-bold text-slate-400 uppercase block">Destino</span>
+                  <span class="font-semibold text-slate-700">${v.destino || '-'}</span>
+                </div>
+                <div>
+                  <span class="text-[10px] font-bold text-slate-400 uppercase block">Início</span>
+                  <span class="font-semibold text-slate-700">${dataIsoParaPtBr(v.data_inicial)} ${hrIni}</span>
+                </div>
+                <div>
+                  <span class="text-[10px] font-bold text-slate-400 uppercase block">Fim</span>
+                  <span class="font-semibold text-slate-700">${v.data_final ? dataIsoParaPtBr(v.data_final) + ' ' + hrFim : 'Em andamento'}</span>
+                </div>
+                <div>
+                  <span class="text-[10px] font-bold text-slate-400 uppercase block">Km Inicial / Final</span>
+                  <span class="font-mono font-semibold text-slate-700">
+                    ${formatarNumeroBr(v.km_inicial, 0)} → ${v.km_final ? formatarNumeroBr(v.km_final, 0) : '...'}
+                  </span>
+                </div>
+                <div>
+                  <span class="text-[10px] font-bold text-slate-400 uppercase block">KM Percorrido</span>
+                  <span class="font-mono font-bold text-emerald-700">
+                    ${aberto ? 'Em rota' : formatarNumeroBr(kmPerc, 1) + ' km'}
+                  </span>
+                </div>
+                <div>
+                  <span class="text-[10px] font-bold text-slate-400 uppercase block">Tempo de Uso</span>
+                  <span class="font-semibold text-slate-700">${v.tempo_de_uso || '-'}</span>
+                </div>
+                <div>
+                  <span class="text-[10px] font-bold text-slate-400 uppercase block">Reg. Viagem</span>
+                  <span class="font-mono font-semibold text-slate-600">${v.registro_de_viagem || '#' + v.id}</span>
+                </div>
+              </div>
+            </div>
+
+            <button type="button" onclick="abrirModalEditarViagem(${v.id}, ${aberto})"
+              class="w-full py-2 px-3 rounded-xl border border-slate-300 bg-white hover:bg-slate-50 text-slate-700 text-xs font-bold transition flex items-center justify-center gap-1.5 cursor-pointer">
+              <i data-lucide="edit-2" class="w-3.5 h-3.5 text-sky-600"></i>
+              ${aberto ? 'Fechar / Editar Viagem' : 'Editar Dados da Viagem'}
+            </button>
+          </div>
+        `;
+      }).join('');
+
+      lucide.createIcons();
+      setTimeout(setStreamlitFrameHeight, 100);
+    }
+
+    // =========================================================================
+    // INÍCIO: Modal de Edição / Fechamento de Viagem
+    // =========================================================================
+    function abrirModalEditarViagem(idViagem, sugerirFechamentoAgora = false) {
+      const v = listaViagensFrotas.find(item => Number(item.id) === Number(idViagem));
+      if (!v) return;
+
+      document.getElementById('editViagemId').value = v.id;
+      document.getElementById('editViagemPlaca').value = v.placa || '';
+      document.getElementById('editViagemVeiculo').value = v.veiculo || '';
+      document.getElementById('editViagemRegistro').value = v.registro_de_viagem || '';
+      document.getElementById('editViagemCondutor').value = v.condutor || '';
+      document.getElementById('editViagemDestino').value = v.destino || '';
+      document.getElementById('editViagemDataIni').value = parseDateToYMD(v.data_inicial) || obterDataHojeIsoLocal();
+      document.getElementById('editViagemHoraIni').value = v.hora_inicial ? String(v.hora_inicial).substring(0, 5) : '';
+      document.getElementById('editViagemKmIni').value = v.km_inicial !== null && v.km_inicial !== undefined ? v.km_inicial : '';
+
+      const dtFimExistente = parseDateToYMD(v.data_final);
+      const hrFimExistente = v.hora_final ? String(v.hora_final).substring(0, 5) : '';
+
+      document.getElementById('editViagemDataFim').value = dtFimExistente || (sugerirFechamentoAgora ? obterDataHojeIsoLocal() : '');
+      document.getElementById('editViagemHoraFim').value = hrFimExistente || (sugerirFechamentoAgora ? obterHoraAgoraLocal() : '');
+      document.getElementById('editViagemKmFim').value = (v.km_final !== null && v.km_final !== undefined && Number(v.km_final) > 0) ? v.km_final : '';
+
+      recalcularMetricasViagemModal();
+      document.getElementById('modalEditarViagem').classList.remove('hidden');
+      lucide.createIcons();
+    }
+
+    function fecharModalEditarViagem() {
+      document.getElementById('modalEditarViagem').classList.add('hidden');
+    }
+
+    function recalcularMetricasViagemModal() {
+      const kmIni = parseFloat(document.getElementById('editViagemKmIni').value) || 0;
+      const kmFimRaw = document.getElementById('editViagemKmFim').value;
+      const kmFim = kmFimRaw !== '' ? parseFloat(kmFimRaw) : null;
+
+      if (kmFim !== null && !isNaN(kmFim) && kmFim >= kmIni) {
+        const diff = kmFim - kmIni;
+        document.getElementById('editViagemKmPercorrido').value = formatarNumeroBr(diff, 1) + ' km';
+      } else {
+        document.getElementById('editViagemKmPercorrido').value = 'Em aberto';
+      }
+
+      const dtIni = document.getElementById('editViagemDataIni').value;
+      const hrIni = document.getElementById('editViagemHoraIni').value;
+      const dtFim = document.getElementById('editViagemDataFim').value;
+      const hrFim = document.getElementById('editViagemHoraFim').value;
+
+      if (dtIni && hrIni && dtFim && hrFim) {
+        const inicioMs = new Date(`${dtIni}T${hrIni}:00`).getTime();
+        const fimMs = new Date(`${dtFim}T${hrFim}:00`).getTime();
+        if (!isNaN(inicioMs) && !isNaN(fimMs) && fimMs >= inicioMs) {
+          const totalMin = Math.floor((fimMs - inicioMs) / 60000);
+          const horas = Math.floor(totalMin / 60);
+          const mins = totalMin % 60;
+          document.getElementById('editViagemTempoUso').value = `${String(horas).padStart(2, '0')}h ${String(mins).padStart(2, '0')}min`;
+        } else {
+          document.getElementById('editViagemTempoUso').value = '-';
+        }
+      } else {
+        document.getElementById('editViagemTempoUso').value = '-';
+      }
+    }
+
+    async function salvarEdicaoViagem(e) {
+      e.preventDefault();
+
+      const id = Number(document.getElementById('editViagemId').value);
+      const placa = document.getElementById('editViagemPlaca').value.trim().toUpperCase();
+      const veiculo = document.getElementById('editViagemVeiculo').value.trim();
+      const registro_de_viagem = document.getElementById('editViagemRegistro').value.trim();
+      const condutor = document.getElementById('editViagemCondutor').value.trim();
+      const destino = document.getElementById('editViagemDestino').value.trim();
+      const data_inicial = document.getElementById('editViagemDataIni').value;
+      const hora_inicial = document.getElementById('editViagemHoraIni').value;
+      const km_inicial = parseFloat(document.getElementById('editViagemKmIni').value) || 0;
+
+      const data_final = document.getElementById('editViagemDataFim').value || null;
+      const hora_final = document.getElementById('editViagemHoraFim').value || null;
+      const kmFimStr = document.getElementById('editViagemKmFim').value;
+      const km_final = kmFimStr !== '' ? parseFloat(kmFimStr) : null;
+
+      if (km_final !== null && km_final < km_inicial) {
+        alert('⛔ O Km Final não pode ser menor que o Km Inicial.');
+        return;
+      }
+
+      const km_percorrido = (km_final !== null && km_final >= km_inicial) ? Number((km_final - km_inicial).toFixed(2)) : 0;
+      const tempoRaw = document.getElementById('editViagemTempoUso').value;
+      const tempo_de_uso = (tempoRaw && tempoRaw !== '-') ? tempoRaw : null;
+
+      const payload = {
+        acao: 'editar_viagem',
+        id,
+        placa,
+        veiculo,
+        registro_de_viagem,
+        condutor,
+        destino,
+        data_inicial,
+        hora_inicial,
+        km_inicial,
+        data_final,
+        hora_final,
+        km_final,
+        km_percorrido,
+        tempo_de_uso
+      };
+
+      const btn = document.getElementById('btnSalvarEdicaoViagem');
+      if (btn) btn.disabled = true;
+
+      try {
+        const res = await fetch(BACKEND_API_URL, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json; charset=utf-8' },
+          body: new Blob([JSON.stringify(payload)], { type: 'application/json; charset=utf-8' })
+        });
+        const data = await res.json();
+        if (!res.ok || data.status !== 'success') {
+          throw new Error(data.detail || data.message || 'Erro ao salvar viagem.');
+        }
+
+        const idx = listaViagensFrotas.findIndex(item => Number(item.id) === id);
+        if (idx !== -1) {
+          listaViagensFrotas[idx] = { ...listaViagensFrotas[idx], ...payload };
+        }
+
+        fecharModalEditarViagem();
+        atualizarDashboardFrotas();
+      } catch (err) {
+        alert('❌ Falha ao atualizar viagem:\n' + err.message);
+      } finally {
+        if (btn) btn.disabled = false;
+      }
+    }
+
+    // =========================================================================
+    // INÍCIO: Sincronização em Tempo Real
+    // =========================================================================
+    let syncEmAndamento = false;
+    let assinaturaViagensAtual = '';
+
+    async function buscarSyncDiretoSupabase() {
+      const sbUrl = window.__SUPABASE_URL || "https://asptoykwjnpxwvnixslw.supabase.co";
+      const sbKey = window.__SUPABASE_ANON_KEY || "";
+      if (!sbUrl || !sbKey) return null;
+
+      const endpoint = `${sbUrl}/rest/v1/controle_uso?select=*&order=id.desc`;
+
+      const resp = await _originalFetch(endpoint, {
+        method: 'GET',
+        headers: {
+          'apikey': sbKey,
+          'Authorization': 'Bearer ' + sbKey,
+          'Accept': 'application/json'
+        },
+        cache: 'no-store'
+      });
+
+      if (!resp.ok) return null;
+      const rows = await resp.json();
+      return { status: 'success', viagens: rows || [] };
+    }
+
+    async function sincronizarViagensSilencioso(forcarRender = false) {
+      if (!operadorLogado || syncEmAndamento) return;
+      syncEmAndamento = true;
+
+      try {
+        let resultado = null;
+        if (!forcarRender) {
+          resultado = await buscarSyncDiretoSupabase();
+          if (!resultado) return;
+        } else {
+          const resp = await fetch('/api/sync?t=' + Date.now(), {
+            method: 'GET',
+            headers: { 'Accept': 'application/json' },
+            cache: 'no-store'
+          });
+          if (!resp.ok) return;
+          resultado = await resp.json();
+        }
+
+        if (!resultado || resultado.status !== 'success') return;
+
+        const novasViagens = resultado.viagens || [];
+        const novaAssinatura = JSON.stringify(novasViagens);
+        if (forcarRender || novaAssinatura !== assinaturaViagensAtual) {
+          assinaturaViagensAtual = novaAssinatura;
+          dadosFrotas.viagens = novasViagens;
+          listaViagensFrotas = novasViagens;
+          atualizarDashboardFrotas();
+        }
+      } catch (e) {
+      } finally {
+        syncEmAndamento = false;
+      }
+    }
+
+    async function executarRefresh() {
+      await sincronizarViagensSilencioso(true);
+    }
+
+    if (window.__timerSyncFrotasPrincipal) {
+      clearInterval(window.__timerSyncFrotasPrincipal);
+    }
+    window.__timerSyncFrotasPrincipal = setInterval(() => {
+      if (document.visibilityState === 'visible' && operadorLogado) {
+        sincronizarViagensSilencioso(false);
+      }
+    }, 15000);
+
+    // =========================================================================
+    // INÍCIO: CRUD de Usuários (usuario_frota)
+    // =========================================================================
+    function removerAcentosParaLogin(texto) {
+      return String(texto || '')
+        .normalize('NFD')
+        .replace(/[\u0300-\u036f]/g, '')
+        .replace(/[^a-zA-Z0-9\s]/g, '')
+        .trim()
+        .toLowerCase();
+    }
+
+    function formatarNomeCapitalizado(nomeBruto) {
+      const limpo = String(nomeBruto || '').replace(/\s+/g, ' ').trim();
+      if (!limpo) return '';
+      const preposicoes = ['de', 'da', 'do', 'das', 'dos', 'e'];
+      return limpo.split(' ').map((parte, idx) => {
+        const lower = parte.toLowerCase();
+        if (idx > 0 && preposicoes.includes(lower)) return lower;
+        return lower.charAt(0).toUpperCase() + lower.slice(1);
+      }).join(' ');
+    }
+
+    function gerarLoginAutomatico(nomeCompleto) {
+      const semAcento = removerAcentosParaLogin(nomeCompleto);
+      const partes = semAcento.split(/\s+/).filter(Boolean);
+      if (partes.length === 0) return '';
+      if (partes.length === 1) return partes[0];
+      return (partes[0].charAt(0) + partes[partes.length - 1]).toLowerCase();
+    }
+
+    function atualizarPreviewUsuario() {
+      const nomeInput = document.getElementById('usrNome');
+      const loginInput = document.getElementById('usrLogin');
+      if (!nomeInput || !loginInput) return;
+
+      const val = nomeInput.value;
+      if (val.length > 0 && val.charAt(0) !== val.charAt(0).toUpperCase()) {
+        const pos = nomeInput.selectionStart;
+        nomeInput.value = val.charAt(0).toUpperCase() + val.slice(1);
+        nomeInput.setSelectionRange(pos, pos);
+      }
+      loginInput.value = gerarLoginAutomatico(nomeInput.value);
+    }
+
+    function formatarCampoNomeUsuario() {
+      const nomeInput = document.getElementById('usrNome');
+      const loginInput = document.getElementById('usrLogin');
+      if (!nomeInput) return;
+      nomeInput.value = formatarNomeCapitalizado(nomeInput.value);
+      if (loginInput) loginInput.value = gerarLoginAutomatico(nomeInput.value);
+    }
+
+    function limparFormularioUsuario() {
+      document.getElementById('usrEditId').value = '';
+      document.getElementById('usrEditOriginal').value = '';
+      document.getElementById('usrNome').value = '';
+      document.getElementById('usrLogin').value = '';
+      document.getElementById('usrSenha').value = '';
+      document.getElementById('usrAcesso').value = 'Atendente';
+      document.getElementById('badgeModoUsuario').textContent = 'Modo: Novo Cadastro';
+      document.getElementById('badgeModoUsuario').className = 'px-3 py-1 rounded-full text-xs font-bold bg-amber-100 text-amber-800';
+      document.getElementById('btnSalvarUsuario').textContent = 'Salvar Usuário';
+    }
+
+    function renderizarTabelaUsuarios() {
+      const tbody = document.getElementById('tbodyUsuarios');
+      const contador = document.getElementById('contadorUsuarios');
+      if (!tbody) return;
+
+      const lista = Array.isArray(dadosFrotas.usuarios) ? dadosFrotas.usuarios : [];
+      if (contador) contador.textContent = `${lista.length} usuário(s)`;
+
+      if (lista.length === 0) {
+        tbody.innerHTML = '<tr><td colspan="5" class="py-6 text-center text-slate-400">Nenhum usuário cadastrado.</td></tr>';
+        return;
+      }
+
+      tbody.innerHTML = lista.map((u, idx) => {
+        const nome = String(u.nome || '');
+        const usuario = String(u.usuario || '');
+        const senha = String(u.senha || '');
+        const acesso = String(u.acesso || 'Atendente');
+        const badgeAcesso = acesso.toLowerCase() === 'geral'
+          ? 'bg-emerald-100 text-emerald-800'
+          : 'bg-slate-100 text-slate-700';
+
+        return `
+          <tr class="hover:bg-slate-50 transition">
+            <td class="py-3 px-4 font-semibold text-slate-800">${nome}</td>
+            <td class="py-3 px-4 font-mono font-bold text-amber-800">${usuario}</td>
+            <td class="py-3 px-4 font-mono text-slate-500">${'•'.repeat(Math.max(4, senha.length))}</td>
+            <td class="py-3 px-4">
+              <span class="px-2.5 py-1 rounded-full text-[11px] font-bold ${badgeAcesso}">${acesso}</span>
+            </td>
+            <td class="py-3 px-4 text-right space-x-2">
+              <button type="button" onclick="prepararEdicaoUsuario(${idx})" class="px-2.5 py-1 rounded-lg bg-blue-50 text-blue-700 hover:bg-blue-100 font-bold cursor-pointer">
+                Editar
+              </button>
+              <button type="button" onclick="excluirUsuarioSistema(${idx})" class="px-2.5 py-1 rounded-lg bg-red-50 text-red-700 hover:bg-red-100 font-bold cursor-pointer">
+                Excluir
+              </button>
+            </td>
+          </tr>
+        `;
+      }).join('');
+      setTimeout(setStreamlitFrameHeight, 100);
+    }
+
+    function prepararEdicaoUsuario(idx) {
+      const u = (dadosFrotas.usuarios || [])[idx];
+      if (!u) return;
+
+      document.getElementById('usrEditId').value = u.id || '';
+      document.getElementById('usrEditOriginal').value = u.usuario || '';
+      document.getElementById('usrNome').value = formatarNomeCapitalizado(u.nome || '');
+      document.getElementById('usrLogin').value = (u.usuario || '').toLowerCase();
+      document.getElementById('usrSenha').value = String(u.senha || '');
+      document.getElementById('usrAcesso').value = (u.acesso === 'Geral') ? 'Geral' : 'Atendente';
+
+      document.getElementById('badgeModoUsuario').textContent = `Editando: ${u.usuario}`;
+      document.getElementById('badgeModoUsuario').className = 'px-3 py-1 rounded-full text-xs font-bold bg-blue-100 text-blue-800';
+      document.getElementById('btnSalvarUsuario').textContent = 'Atualizar Usuário';
+      document.getElementById('usrNome').focus();
+    }
+
+    async function salvarUsuarioSistema(e) {
+      if (e) e.preventDefault();
+
+      const id = document.getElementById('usrEditId').value.trim();
+      const usuarioOriginal = document.getElementById('usrEditOriginal').value.trim().toLowerCase();
+      const nome = formatarNomeCapitalizado(document.getElementById('usrNome').value);
+      const usuario = gerarLoginAutomatico(nome);
+      const senha = document.getElementById('usrSenha').value.replace(/\D/g, '');
+      const acesso = document.getElementById('usrAcesso').value;
+
+      if (!nome || !usuario) {
+        alert('Informe o nome completo (nome e sobrenome) para gerar o usuário.');
+        return;
+      }
+      if (!senha) {
+        alert('A senha é obrigatória e deve conter apenas números.');
+        return;
+      }
+
+      const isEdicao = Boolean(usuarioOriginal || id);
+      const payload = {
+        acao: isEdicao ? 'editar_usuario' : 'inserir_usuario',
+        id: id ? Number(id) : null,
+        usuarioOriginal,
+        nome,
+        usuario,
+        senha,
+        acesso
+      };
+
+      try {
+        const res = await fetch(BACKEND_API_URL, {
+          method: 'POST',
+          headers: {'Content-Type': 'application/json; charset=utf-8'},
+          body: new Blob([JSON.stringify(payload)], {type: 'application/json; charset=utf-8'})
+        });
+        const data = await res.json();
+        if (!res.ok || data.status !== 'success') {
+          throw new Error(data.detail || data.message || 'Falha ao salvar usuário.');
+        }
+
+        if (isEdicao) {
+          const idx = dadosFrotas.usuarios.findIndex(x => (id && String(x.id) === String(id)) || (x.usuario || '').toLowerCase() === usuarioOriginal);
+          if (idx !== -1) {
+            dadosFrotas.usuarios[idx] = {...dadosFrotas.usuarios[idx], nome, usuario, senha, acesso};
+          }
+        } else {
+          dadosFrotas.usuarios.push({nome, usuario, senha, acesso});
+        }
+
+        limparFormularioUsuario();
+        renderizarTabelaUsuarios();
+        alert(data.message || 'Usuário salvo com sucesso!');
+      } catch (err) {
+        alert('Erro ao salvar usuário: ' + err.message);
+      }
+    }
+
+    async function excluirUsuarioSistema(idx) {
+      const u = (dadosFrotas.usuarios || [])[idx];
+      if (!u) return;
+
+      if ((u.usuario || '').toLowerCase() === (loginUsuarioConectado || '').toLowerCase()) {
+        alert('Você não pode excluir o próprio usuário conectado no momento.');
+        return;
+      }
+
+      if (!confirm(`Deseja realmente excluir o usuário "${u.nome}" (${u.usuario})?`)) {
+        return;
+      }
+
+      try {
+        const payload = {
+          acao: 'excluir_usuario',
+          id: u.id || null,
+          usuario: u.usuario
+        };
+        const res = await fetch(BACKEND_API_URL, {
+          method: 'POST',
+          headers: {'Content-Type': 'application/json; charset=utf-8'},
+          body: new Blob([JSON.stringify(payload)], {type: 'application/json; charset=utf-8'})
+        });
+        const data = await res.json();
+        if (!res.ok || data.status !== 'success') {
+          throw new Error(data.detail || data.message || 'Falha ao excluir usuário.');
+        }
+
+        dadosFrotas.usuarios.splice(idx, 1);
+        limparFormularioUsuario();
+        renderizarTabelaUsuarios();
+        alert(data.message || 'Usuário excluído com sucesso!');
+      } catch (err) {
+        alert('Erro ao excluir usuário: ' + err.message);
+      }
+    }
+
+    // =========================================================================
+    // INÍCIO: Inicialização Segura da Aplicação via Streamlit Render Event
+    // =========================================================================
+    window.__inicializarAppComDadosStreamlit = function(args) {
+      window.__SUPABASE_URL = args.supabase_url || "";
+      window.__SUPABASE_ANON_KEY = args.supabase_key || "";
+      try {
+        if (args.logo_base64_src) {
+          const loginImg = document.getElementById('loginLogoImg');
+          const loginFb = document.getElementById('loginFallbackIcon');
+          if (loginImg) { loginImg.src = args.logo_base64_src; loginImg.classList.remove('hidden'); }
+          if (loginFb) { loginFb.classList.add('hidden'); }
+
+          const headerImg = document.getElementById('headerLogoImg');
+          const headerFb = document.getElementById('headerFallbackIcon');
+          if (headerImg) { headerImg.src = args.logo_base64_src; headerImg.classList.remove('hidden'); }
+          if (headerFb) { headerFb.classList.add('hidden'); }
+        }
+
+        dadosFrotas = args.dados_frotas_b64 ? decodificarBase64Utf8(args.dados_frotas_b64) : {};
+        listaViagensFrotas = Array.isArray(dadosFrotas.viagens) ? dadosFrotas.viagens : [];
+        assinaturaViagensAtual = JSON.stringify(listaViagensFrotas);
+
+        const inputDataDia = document.getElementById('filterDataCarrosDia');
+        if (inputDataDia && !inputDataDia.value) {
+          inputDataDia.value = obterDataHojeIsoLocal();
+        }
+
+        verificarEstadoAutenticacao();
+        setTimeout(setStreamlitFrameHeight, 200);
+      } catch (errInit) {
+        console.error("Erro na inicialização via Streamlit:", errInit);
+      }
+    };
+
+    document.addEventListener('DOMContentLoaded', () => {
+      const formLogin = document.getElementById('globalLoginForm');
+      if (formLogin) {
+        formLogin.addEventListener('submit', realizarLoginGlobal);
+      }
+    });
+  </script>
+</body>
+
+</html>
