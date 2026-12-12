@@ -1,576 +1,1049 @@
-import os
-import re
-import json
-import base64
-import tempfile
-import traceback
-import unicodedata
-from datetime import datetime, timezone, timedelta
-from typing import Dict, Any
-from pathlib import Path
+<!DOCTYPE html>
+<html lang="pt-BR">
 
-import streamlit as st
-import streamlit.components.v1 as components
-import psycopg
-from psycopg.rows import dict_row
+<head>
+  <meta charset="UTF-8">
+  <meta http-equiv="Content-Type" content="text/html; charset=UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+  <title>Gestão de Frota - Condutor</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script src="https://unpkg.com/lucide@latest"></script>
+  <script>
+    window.__stPendingRequests = {};
+    window.__stInitialDataLoaded = false;
 
-try:
-    from zoneinfo import ZoneInfo
-    FUSO_BRASIL = ZoneInfo("America/Sao_Paulo")
-except Exception:
-    FUSO_BRASIL = timezone(timedelta(hours=-3))
-
-
-def agora_brasil() -> datetime:
-    return datetime.now(FUSO_BRASIL)
-
-
-# =========================================================================
-# CONFIGURAÇÃO DA PÁGINA STREAMLIT (MOBILE-FIRST SEM BORDAS)
-# =========================================================================
-st.set_page_config(
-    page_title="Controle de Uso - Frota",
-    page_icon="🚗",
-    layout="wide",
-    initial_sidebar_state="collapsed"
-)
-
-st.markdown("""
-    <style>
-        #MainMenu, header, footer, [data-testid="stToolbar"], [data-testid="stDecoration"] {
-            display: none !important;
-        }
-        .block-container {
-            padding: 0 !important;
-            max-width: 100% !important;
-            margin: 0 !important;
-        }
-        iframe:not([height="0"]) {
-            border: none !important;
-            width: 100% !important;
-            min-height: 100vh !important;
-            display: block !important;
-        }
-        iframe[height="0"] {
-            display: none !important;
-            height: 0 !important;
-            min-height: 0 !important;
-        }
-    </style>
-""", unsafe_allow_html=True)
-
-BASE_DIR = Path(__file__).resolve().parent
-
-DATABASE_URL = "postgresql://postgres.asptoykwjnpxwvnixslw:napoleao140205@aws-1-us-east-1.pooler.supabase.com:6543/postgres"
-
-# 1. Localiza o mobile_frota.html (ou index.html)
-ARQUIVO_HTML_ORIGEM = None
-for caminho_teste in [
-    BASE_DIR / "frontend" / "mobile_frota.html",
-    BASE_DIR / "templates" / "mobile_frota.html",
-    BASE_DIR / "mobile_frota.html",
-    BASE_DIR / "frontend" / "index.html",
-    BASE_DIR / "index.html",
-]:
-    if caminho_teste.is_file():
-        ARQUIVO_HTML_ORIGEM = caminho_teste
-        break
-
-if ARQUIVO_HTML_ORIGEM is None:
-    st.error("Erro crítico: mobile_frota.html não encontrado no repositório.")
-    st.stop()
-
-
-# 2. Carrega o logotipo em Base64 (mesmo padrão do dashbord_frota)
-def obter_logo_base64() -> str:
-    caminhos_possiveis = [
-        BASE_DIR / "static" / "img" / "Logotipo.png",
-        Path.cwd() / "static" / "img" / "Logotipo.png",
-        BASE_DIR / "static" / "img" / "logotipo.png",
-        BASE_DIR / "Logotipo.png",
-        Path.cwd() / "Logotipo.png",
-    ]
-    for caminho in caminhos_possiveis:
-        if caminho.is_file():
-            with open(caminho, "rb") as f:
-                b64 = base64.b64encode(f.read()).decode("utf-8")
-                return f"data:image/png;base64,{b64}"
-    return ""
-
-
-LOGO_DATA_URI = obter_logo_base64()
-
-# 3. Prepara pasta isolada do componente bidirecional
-BUILD_COMPONENT_DIR = Path(tempfile.gettempdir()) / "app_mobile_frota_component"
-BUILD_COMPONENT_DIR.mkdir(parents=True, exist_ok=True)
-DESTINO_HTML = BUILD_COMPONENT_DIR / "index.html"
-
-html_conteudo = ARQUIVO_HTML_ORIGEM.read_text(encoding="utf-8")
-if LOGO_DATA_URI:
-    html_conteudo = html_conteudo.replace('id="loginLogoImg"', f'id="loginLogoImg" src="{LOGO_DATA_URI}"')
-    html_conteudo = html_conteudo.replace('id="headerLogoImg"', f'id="headerLogoImg" src="{LOGO_DATA_URI}"')
-
-DESTINO_HTML.write_text(html_conteudo, encoding="utf-8")
-
-mobile_frota_component = components.declare_component("app_mobile_frota", path=str(BUILD_COMPONENT_DIR))
-
-
-# =========================================================================
-# CONEXÃO E UTILITÁRIOS DO BANCO DE DADOS
-# =========================================================================
-def get_db_connection(autocommit: bool = False):
-    conn = psycopg.connect(
-        DATABASE_URL,
-        row_factory=dict_row,
-        connect_timeout=15,
-        autocommit=autocommit,
-        prepare_threshold=None
-    )
-    conn.execute("SET client_encoding TO 'UTF8'")
-    return conn
-
-
-def normalizar_texto(texto: Any) -> str:
-    if texto is None:
-        return ""
-    s = unicodedata.normalize("NFKD", str(texto)).encode("ASCII", "ignore").decode("ASCII")
-    return re.sub(r"\s+", " ", s).strip().lower()
-
-
-def limpar_placa(placa: Any) -> str:
-    return re.sub(r"[^A-Za-z0-9]", "", str(placa or "")).upper()
-
-
-def serializar_viagem(row: Dict[str, Any]) -> Dict[str, Any]:
-    item = dict(row)
-    for k in ("data_inicial", "data_final"):
-        if item.get(k) is not None:
-            item[k] = str(item[k])[:10]
-    for k in ("hora_inicial", "hora_final"):
-        if item.get(k) is not None:
-            item[k] = str(item[k])[:5]
-    for k in ("km_inicial", "km_final", "km_percorrido"):
-        if item.get(k) is not None:
-            item[k] = float(item[k])
-    return item
-
-
-def calcular_tempo_de_uso(data_ini: str, hora_ini: str, data_fim: str, hora_fim: str) -> str:
-    try:
-        dt_ini = datetime.strptime(f"{data_ini.strip()} {hora_ini.strip()[:5]}", "%Y-%m-%d %H:%M")
-        dt_fim = datetime.strptime(f"{data_fim.strip()} {hora_fim.strip()[:5]}", "%Y-%m-%d %H:%M")
-        if dt_fim < dt_ini:
-            return "00h 00min"
-        total_min = int((dt_fim - dt_ini).total_seconds() // 60)
-        horas = total_min // 60
-        mins = total_min % 60
-        return f"{horas:02d}h {mins:02d}min"
-    except Exception:
-        return ""
-
-
-def gerar_proximo_rv_postgres(cur, placa: str, ano_str: str) -> str:
-    placa_limpa = limpar_placa(placa)
-    chave_lock = abs(hash(f"{placa_limpa}_{ano_str}")) % 2147483647
-    cur.execute("SELECT pg_advisory_xact_lock(%s)", (chave_lock,))
-
-    prefixo = f"RV-{placa_limpa}-{ano_str}-"
-    cur.execute("""
-        SELECT registro_de_viagem
-        FROM controle_uso
-        WHERE UPPER(TRIM(registro_de_viagem)) LIKE %s
-           OR UPPER(TRIM(placa)) = %s
-    """, (f"{prefixo}%", placa_limpa))
-
-    maior_seq = 0
-    for r in (cur.fetchall() or []):
-        rv_val = str(r.get("registro_de_viagem") or "").strip().upper()
-        if rv_val.startswith(prefixo):
-            partes = rv_val.split("-")
-            if len(partes) == 4 and partes[3].isdigit():
-                maior_seq = max(maior_seq, int(partes[3]))
-
-    return f"{prefixo}{str(maior_seq + 1).zfill(4)}"
-
-
-def buscar_usuarios_frota(cur) -> list:
-    try:
-        cur.execute("""
-            SELECT id,
-                   COALESCE(nome, usuario, 'Condutor') AS nome,
-                   COALESCE(usuario, '') AS usuario,
-                   COALESCE(senha::text, '') AS senha,
-                   COALESCE(acesso, 'Geral') AS acesso
-            FROM usuario_frota
-            ORDER BY nome ASC
-        """)
-        return [dict(u) for u in (cur.fetchall() or [])]
-    except Exception:
-        cur.execute("""
-            SELECT COALESCE(nome, usuario, 'Condutor') AS nome,
-                   COALESCE(usuario, '') AS usuario,
-                   COALESCE(senha::text, '') AS senha,
-                   COALESCE(acesso, 'Geral') AS acesso
-            FROM usuario_frota
-            ORDER BY nome ASC
-        """)
-        return [dict(u) for u in (cur.fetchall() or [])]
-
-
-def carregar_estado_frota() -> Dict[str, Any]:
-    """Carrega usuários (usuario_frota), veículos (frota) e viagens (controle_uso)."""
-    usuarios = []
-    frota = []
-    viagens_abertas = []
-    ultimas_viagens = []
-
-    with get_db_connection(autocommit=True) as conn:
-        with conn.cursor() as cur:
-            # 1. Tabela usuario_frota
-            usuarios = buscar_usuarios_frota(cur)
-
-            # 2. Tabela frota
-            cur.execute("""
-                SELECT id,
-                       COALESCE(placa, '') AS placa,
-                       COALESCE(descricao, '') AS descricao,
-                       COALESCE(local_pernoite, 'Geral') AS local_pernoite,
-                       COALESCE(tipo, '') AS tipo
-                FROM frota
-                WHERE placa IS NOT NULL AND TRIM(placa) <> ''
-                ORDER BY placa ASC
-            """)
-            frota = [dict(f) for f in (cur.fetchall() or [])]
-
-            # 3. Viagens em aberto na tabela controle_uso
-            cur.execute("""
-                SELECT id,
-                       data_inicial,
-                       hora_inicial,
-                       COALESCE(km_inicial, 0) AS km_inicial,
-                       data_final,
-                       hora_final,
-                       km_final,
-                       COALESCE(condutor, '') AS condutor,
-                       COALESCE(destino, '') AS destino,
-                       COALESCE(placa, '') AS placa,
-                       COALESCE(veiculo, '') AS veiculo,
-                       COALESCE(km_percorrido, 0) AS km_percorrido,
-                       COALESCE(tempo_de_uso, '') AS tempo_de_uso,
-                       COALESCE(registro_de_viagem, '') AS registro_de_viagem
-                FROM controle_uso
-                WHERE data_final IS NULL OR km_final IS NULL OR km_final <= 0
-                ORDER BY data_inicial DESC, id DESC
-            """)
-            viagens_abertas = [serializar_viagem(r) for r in (cur.fetchall() or [])]
-
-            # 4. Últimas 100 viagens (para cálculo do próximo RV)
-            cur.execute("""
-                SELECT id,
-                       data_inicial,
-                       hora_inicial,
-                       COALESCE(km_inicial, 0) AS km_inicial,
-                       data_final,
-                       hora_final,
-                       km_final,
-                       COALESCE(condutor, '') AS condutor,
-                       COALESCE(destino, '') AS destino,
-                       COALESCE(placa, '') AS placa,
-                       COALESCE(veiculo, '') AS veiculo,
-                       COALESCE(km_percorrido, 0) AS km_percorrido,
-                       COALESCE(tempo_de_uso, '') AS tempo_de_uso,
-                       COALESCE(registro_de_viagem, '') AS registro_de_viagem
-                FROM controle_uso
-                ORDER BY id DESC
-                LIMIT 100
-            """)
-            ultimas_viagens = [serializar_viagem(r) for r in (cur.fetchall() or [])]
-
-    agora = agora_brasil()
-    return {
-        "usuarios": usuarios,
-        "frota": frota,
-        "viagens_abertas": viagens_abertas,
-        "ultimas_viagens": ultimas_viagens,
-        "server_date": agora.strftime("%Y-%m-%d"),
-        "server_time": agora.strftime("%H:%M"),
-        "server_year": agora.strftime("%Y")
+    function sendStreamlitMessage(type, data) {
+      window.parent.postMessage(Object.assign({ isStreamlitMessage: true, type: type }, data), "*");
     }
 
+    function setStreamlitFrameHeight() {
+      const h = Math.max(document.documentElement.scrollHeight, document.body.scrollHeight, 760);
+      sendStreamlitMessage("streamlit:setFrameHeight", { height: h });
+    }
 
-def processar_acao_mobile(payload: Dict[str, Any]) -> Dict[str, Any]:
-    payload = payload or {}
-    acao = str(payload.get("acao") or "").strip().lower()
+    function chamarBackendStreamlit(endpoint, payload = {}) {
+      return new Promise((resolve, reject) => {
+        const requestId = "req_" + Date.now() + "_" + Math.random().toString(36).substring(2, 9);
+        window.__stPendingRequests[requestId] = { resolve, reject };
+        sendStreamlitMessage("streamlit:setComponentValue", {
+          value: {
+            request_id: requestId,
+            endpoint: endpoint,
+            payload: payload
+          }
+        });
+      });
+    }
 
-    conn = None
-    try:
-        conn = get_db_connection(autocommit=False)
-        with conn.cursor() as cur:
+    const _originalFetch = window.fetch.bind(window);
+    window.fetch = async function(resource, options = {}) {
+      const url = typeof resource === "string" ? resource : (resource && resource.url ? resource.url : "");
+      if (url.startsWith("/api/action") || url.startsWith("/api/sync")) {
+        const endpoint = url.startsWith("/api/sync") ? "/api/sync" : "/api/action";
+        let payload = {};
+        if (options && options.body) {
+          if (options.body instanceof Blob) {
+            const txt = await options.body.text();
+            payload = txt ? JSON.parse(txt) : {};
+          } else if (typeof options.body === "string") {
+            payload = JSON.parse(options.body);
+          } else {
+            payload = options.body;
+          }
+        }
+        const data = await chamarBackendStreamlit(endpoint, payload);
+        const ok = data && data.status !== "error";
+        return new Response(JSON.stringify(data), {
+          status: ok ? 200 : 500,
+          statusText: ok ? "OK" : "Error",
+          headers: { "Content-Type": "application/json; charset=utf-8" }
+        });
+      }
+      return _originalFetch(resource, options);
+    };
 
-            # =================================================================
-            # 1. LOGIN NA TABELA usuario_frota
-            # =================================================================
-            if acao == "login":
-                usuario_in = str(payload.get("usuario") or "").strip().lower()
-                senha_in = str(payload.get("senha") or "").strip()
+    window.addEventListener("message", function(event) {
+      if (!event.data) return;
 
-                if not usuario_in or not senha_in:
-                    return {"status": "error", "message": "Informe o usuário e a senha."}
+      if (event.data.type === "mobile_frota_sync_reply" && event.data.request_id) {
+        const reqId = event.data.request_id;
+        if (window.__stPendingRequests[reqId]) {
+          const resolver = window.__stPendingRequests[reqId];
+          delete window.__stPendingRequests[reqId];
+          resolver.resolve(event.data.data);
+        }
+        return;
+      }
 
-                cur.execute("""
-                    SELECT id,
-                           COALESCE(nome, usuario) AS nome,
-                           COALESCE(usuario, '') AS usuario,
-                           COALESCE(acesso, 'Geral') AS acesso
-                    FROM usuario_frota
-                    WHERE LOWER(TRIM(usuario)) = %s
-                      AND LOWER(TRIM(senha::text)) = LOWER(%s)
-                    LIMIT 1
-                """, (usuario_in, senha_in))
-                user_row = cur.fetchone()
-                if not user_row:
-                    return {"status": "error", "message": "Usuário ou senha incorretos na tabela usuario_frota."}
+      if (event.data.type !== "streamlit:render") return;
+      const args = event.data.args || {};
 
-                user_dict = dict(user_row)
-                estado = carregar_estado_frota()
-                return {
-                    "status": "success",
-                    "user": user_dict,
-                    **estado
-                }
+      if (args.api_response && args.api_response.request_id) {
+        const reqId = args.api_response.request_id;
+        if (window.__stPendingRequests[reqId]) {
+          const resolver = window.__stPendingRequests[reqId];
+          delete window.__stPendingRequests[reqId];
+          resolver.resolve(args.api_response.data);
+        }
+      }
 
-            # =================================================================
-            # 2. SINCRONIZAR ESTADO EM TEMPO REAL
-            # =================================================================
-            elif acao == "sync":
-                estado = carregar_estado_frota()
-                return {"status": "success", **estado}
+      if (!window.__stInitialDataLoaded && args.dados_b64) {
+        window.__stInitialDataLoaded = true;
+        if (typeof window.__inicializarMobileFrota === "function") {
+          window.__inicializarMobileFrota(args);
+        }
+      }
+      setTimeout(setStreamlitFrameHeight, 120);
+    });
 
-            # =================================================================
-            # 3. START INICIAL (ABRIR NOVA VIAGEM EM controle_uso)
-            # =================================================================
-            elif acao == "iniciar_viagem":
-                condutor = str(payload.get("condutor") or "").strip()
-                placa = limpar_placa(payload.get("placa"))
-                veiculo = str(payload.get("veiculo") or "").strip()
-                data_inicial = str(payload.get("data_inicial") or "").strip()
-                hora_inicial = str(payload.get("hora_inicial") or "").strip()
-                km_inicial = float(payload.get("km_inicial") or 0)
-                destino = str(payload.get("destino") or "").strip()
+    window.addEventListener("load", function() {
+      sendStreamlitMessage("streamlit:componentReady", { apiVersion: 1 });
+      setStreamlitFrameHeight();
+      if (typeof ResizeObserver !== "undefined") {
+        const observer = new ResizeObserver(() => setStreamlitFrameHeight());
+        observer.observe(document.body);
+      }
+    });
+  </script>
+  <style>
+    :root {
+      color-scheme: light;
+    }
+    body {
+      font-family: 'Inter', system-ui, -apple-system, sans-serif;
+      background-color: #f1f5f9;
+      color: #0f172a;
+      margin: 0;
+      padding: 0;
+      -webkit-tap-highlight-color: transparent;
+    }
+    input, select {
+      background-color: #ffffff !important;
+      color: #0f172a !important;
+    }
+  </style>
+</head>
 
-                if not condutor or not placa or not data_inicial or not hora_inicial or km_inicial <= 0 or not destino:
-                    raise ValueError("Preencha todos os campos obrigatórios (Placa, Data, Hora, Km Inicial > 0 e Destino).")
+<body class="bg-slate-100 min-h-screen flex flex-col items-center justify-start px-3 py-4 sm:py-8">
 
-                # Regra 1: Impede abrir se o condutor já tiver viagem em aberto
-                cur.execute("""
-                    SELECT id, placa, registro_de_viagem
-                    FROM controle_uso
-                    WHERE LOWER(TRIM(condutor)) = LOWER(TRIM(%s))
-                      AND (data_final IS NULL OR km_final IS NULL OR km_final <= 0)
-                    LIMIT 1
-                """, (condutor,))
-                aberta_cond = cur.fetchone()
-                if aberta_cond:
-                    conn.rollback()
-                    return {
-                        "status": "error",
-                        "message": f"Você já possui uma viagem em aberto ({aberta_cond.get('registro_de_viagem')}) no veículo {aberta_cond.get('placa')}."
-                    }
+  <div id="modalProcessando"
+    class="hidden fixed inset-0 z-50 bg-slate-900/50 backdrop-blur-sm flex items-center justify-center p-4">
+    <div class="bg-white rounded-3xl p-6 max-w-xs w-full shadow-2xl border border-slate-200 flex flex-col items-center text-center space-y-3">
+      <div class="w-12 h-12 rounded-2xl bg-sky-50 text-sky-600 flex items-center justify-center">
+        <svg class="animate-spin h-6 w-6 text-sky-600" xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24">
+          <circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="4"></circle>
+          <path class="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8v8H4z"></path>
+        </svg>
+      </div>
+      <h3 id="modalTitulo" class="text-sm font-extrabold text-slate-900">Processando...</h3>
+      <p id="modalSub" class="text-xs text-slate-500">Sincronizando com o banco de dados.</p>
+    </div>
+  </div>
 
-                # Regra 2: Impede abrir se o veículo já estiver em viagem aberta
-                cur.execute("""
-                    SELECT id, condutor, registro_de_viagem
-                    FROM controle_uso
-                    WHERE REGEXP_REPLACE(UPPER(TRIM(placa)), '[^A-Z0-9]', '', 'g') = %s
-                      AND (data_final IS NULL OR km_final IS NULL OR km_final <= 0)
-                    LIMIT 1
-                """, (placa,))
-                aberta_veic = cur.fetchone()
-                if aberta_veic:
-                    conn.rollback()
-                    return {
-                        "status": "error",
-                        "message": f"O veículo {placa} já está em uso na viagem {aberta_veic.get('registro_de_viagem')} por {aberta_veic.get('condutor')}."
-                    }
+  <!-- TELA 1: LOGIN -->
+  <div id="telaLogin" class="w-full max-w-md bg-white rounded-3xl border border-slate-200 shadow-xl p-6 sm:p-8 space-y-6 my-auto">
+    <div class="text-center space-y-3">
+      <div class="inline-flex items-center justify-center p-2 bg-white rounded-2xl border border-slate-200 shadow-sm mx-auto"
+        style="height: 68px; min-width: 68px;">
+        <img id="loginLogoImg" alt="Logotipo" class="max-h-13 w-auto object-contain"
+          onload="this.classList.remove('hidden'); document.getElementById('loginLogoFallback').classList.add('hidden');"
+          onerror="this.classList.add('hidden'); document.getElementById('loginLogoFallback').classList.remove('hidden');">
+        <div id="loginLogoFallback"
+          class="hidden w-12 h-12 bg-sky-600 text-white rounded-xl flex items-center justify-center font-black text-xl">
+          🚗
+        </div>
+      </div>
+      <div>
+        <h1 class="text-xl font-black text-slate-900">Controle de Frotas</h1>
+        <p class="text-xs text-slate-500 mt-0.5">Portal Mobile do Condutor</p>
+      </div>
+    </div>
 
-                ano_rv = data_inicial[:4] if len(data_inicial) >= 4 else agora_brasil().strftime("%Y")
-                rv_gerado = gerar_proximo_rv_postgres(cur, placa, ano_rv)
+    <form id="formLoginMobile" onsubmit="executarLoginMobile(event)" class="space-y-4">
+      <div>
+        <label class="block text-xs font-bold text-slate-700 mb-1.5">Usuário *</label>
+        <input type="text" id="inputLoginUsuario" required autocomplete="username"
+          placeholder="Digite seu usuário"
+          oninput="this.value = this.value.toLowerCase()"
+          class="w-full text-base rounded-2xl border border-slate-300 bg-white px-4 py-3 text-slate-900 focus:outline-none focus:ring-2 focus:ring-sky-500 font-medium">
+      </div>
 
-                cur.execute("""
-                    INSERT INTO controle_uso (
-                        data_inicial,
-                        hora_inicial,
-                        km_inicial,
-                        condutor,
-                        destino,
-                        placa,
-                        veiculo,
-                        registro_de_viagem
-                    )
-                    VALUES (%s, %s, %s, %s, %s, %s, %s, %s)
-                    RETURNING id
-                """, (
-                    data_inicial,
-                    hora_inicial,
-                    km_inicial,
-                    condutor,
-                    destino,
-                    placa,
-                    veiculo,
-                    rv_gerado
-                ))
-                novo_id = cur.fetchone()["id"]
-                conn.commit()
+      <div>
+        <label class="block text-xs font-bold text-slate-700 mb-1.5">Senha *</label>
+        <input type="password" id="inputLoginSenha" required autocomplete="current-password"
+          placeholder="Digite sua senha"
+          class="w-full text-base rounded-2xl border border-slate-300 bg-white px-4 py-3 text-slate-900 focus:outline-none focus:ring-2 focus:ring-sky-500 font-medium">
+      </div>
 
-                estado = carregar_estado_frota()
-                return {
-                    "status": "success",
-                    "id": novo_id,
-                    "rv": rv_gerado,
-                    "message": f"Viagem {rv_gerado} iniciada com sucesso!",
-                    **estado
-                }
+      <div id="boxErroLogin"
+        class="hidden p-3 rounded-2xl bg-rose-50 border border-rose-200 text-rose-700 text-xs font-semibold flex items-center gap-2">
+        <i data-lucide="alert-circle" class="w-4 h-4 shrink-0"></i>
+        <span id="msgErroLogin">Usuário ou senha incorretos.</span>
+      </div>
 
-            # =================================================================
-            # 4. START FINAL (ENCERRAR VIAGEM EM controle_uso)
-            # =================================================================
-            elif acao == "finalizar_viagem":
-                viagem_id = payload.get("id")
-                rv = str(payload.get("registro_de_viagem") or "").strip()
-                data_final = str(payload.get("data_final") or "").strip()
-                hora_final = str(payload.get("hora_final") or "").strip()
-                km_final = float(payload.get("km_final") or 0)
-                destino = str(payload.get("destino") or "").strip()
+      <button type="submit" id="btnEntrarMobile"
+        class="w-full py-3.5 px-4 rounded-2xl bg-sky-600 hover:bg-sky-700 active:scale-[0.99] text-white font-bold text-sm shadow-lg shadow-sky-600/25 transition flex items-center justify-center gap-2 cursor-pointer">
+        <i data-lucide="log-in" class="w-4 h-4"></i>
+        Entrar no Sistema
+      </button>
+    </form>
+  </div>
 
-                if not viagem_id or not data_final or not hora_final or km_final <= 0:
-                    raise ValueError("Data final, hora final e Km final são obrigatórios.")
+  <!-- TELA 2: APLICATIVO LOGADO -->
+  <div id="telaAppLogado" class="hidden w-full max-w-md space-y-4 pb-8">
 
-                cur.execute("""
-                    SELECT id, data_inicial, hora_inicial, km_inicial, destino, registro_de_viagem
-                    FROM controle_uso
-                    WHERE id = %s
-                """, (int(viagem_id),))
-                viagem_atual = cur.fetchone()
-                if not viagem_atual:
-                    raise ValueError("Viagem não encontrada no banco de dados.")
+    <header class="bg-white rounded-2xl border border-slate-200 shadow-sm p-3.5 flex items-center justify-between gap-2">
+      <div class="flex items-center gap-2.5 min-w-0">
+        <div class="p-1 bg-white rounded-xl border border-slate-200 shrink-0 flex items-center justify-center"
+          style="height: 44px; width: 44px;">
+          <img id="headerLogoImg" alt="Logotipo" class="max-h-9 w-auto object-contain"
+            onload="this.classList.remove('hidden'); document.getElementById('headerLogoFallback').classList.add('hidden');"
+            onerror="this.classList.add('hidden'); document.getElementById('headerLogoFallback').classList.remove('hidden');">
+          <div id="headerLogoFallback"
+            class="hidden w-8 h-8 bg-sky-600 text-white rounded-lg flex items-center justify-center font-black text-sm">
+            🚗
+          </div>
+        </div>
+        <div class="min-w-0">
+          <h2 id="headerNomeCondutor" class="text-sm font-extrabold text-slate-900 truncate">Condutor</h2>
+          <p class="text-[11px] text-slate-500 truncate">Acesso: <span id="headerBaseCondutor" class="font-semibold text-sky-700">Geral</span></p>
+        </div>
+      </div>
 
-                km_ini = float(viagem_atual.get("km_inicial") or 0)
-                if km_final < km_ini:
-                    raise ValueError(f"O Km Final ({km_final:.0f}) não pode ser menor que o Km Inicial ({km_ini:.0f}).")
+      <div class="flex items-center gap-1.5 shrink-0">
+        <button type="button" onclick="sincronizarAgora()" title="Atualizar dados"
+          class="p-2 rounded-xl bg-emerald-50 text-emerald-700 border border-emerald-200 hover:bg-emerald-100 active:scale-95 transition cursor-pointer">
+          <i data-lucide="refresh-cw" class="w-4 h-4"></i>
+        </button>
+        <button type="button" onclick="executarLogoutMobile()" title="Sair"
+          class="px-2.5 py-2 rounded-xl bg-rose-50 text-rose-700 border border-rose-200 hover:bg-rose-100 active:scale-95 text-xs font-bold flex items-center gap-1 transition cursor-pointer">
+          <i data-lucide="log-out" class="w-3.5 h-3.5"></i>
+          Sair
+        </button>
+      </div>
+    </header>
 
-                km_percorrido = round(km_final - km_ini, 2)
-                dt_ini_str = str(viagem_atual.get("data_inicial"))[:10]
-                hr_ini_str = str(viagem_atual.get("hora_inicial"))[:5]
-                tempo_de_uso = calcular_tempo_de_uso(dt_ini_str, hr_ini_str, data_final, hora_final)
-                destino_final = destino if destino else str(viagem_atual.get("destino") or "")
+    <div id="boxFeedbackGlobal"
+      class="hidden p-3.5 rounded-2xl border text-xs font-semibold flex items-start justify-between gap-2 shadow-sm">
+      <div class="flex items-start gap-2">
+        <i id="iconFeedbackGlobal" data-lucide="check-circle" class="w-4 h-4 shrink-0 mt-0.5"></i>
+        <span id="msgFeedbackGlobal">Operação realizada!</span>
+      </div>
+      <button type="button" onclick="document.getElementById('boxFeedbackGlobal').classList.add('hidden')"
+        class="text-slate-500 hover:text-slate-800 font-bold">✕</button>
+    </div>
 
-                cur.execute("""
-                    UPDATE controle_uso
-                    SET data_final = %s,
-                        hora_final = %s,
-                        km_final = %s,
-                        km_percorrido = %s,
-                        tempo_de_uso = %s,
-                        destino = %s
-                    WHERE id = %s
-                """, (
-                    data_final,
-                    hora_final,
-                    km_final,
-                    km_percorrido,
-                    tempo_de_uso,
-                    destino_final,
-                    int(viagem_id)
-                ))
-                conn.commit()
+    <div id="secaoViagemEmAndamento" class="hidden space-y-4">
+      <div class="p-3.5 rounded-2xl bg-amber-50 border border-amber-300 text-amber-900 flex items-start gap-2.5 shadow-sm">
+        <i data-lucide="navigation" class="w-5 h-5 text-amber-600 shrink-0 mt-0.5 animate-pulse"></i>
+        <div>
+          <p class="text-xs font-extrabold">Viagem em Andamento</p>
+          <p class="text-[11px] text-amber-800 mt-0.5">
+            Finalize o retorno deste veículo para liberar a abertura de uma nova viagem.
+          </p>
+        </div>
+      </div>
 
-                estado = carregar_estado_frota()
-                return {
-                    "status": "success",
-                    "message": f"Viagem {rv} concluída! Percorrido: {km_percorrido:.0f} km ({tempo_de_uso}).",
-                    **estado
-                }
+      <section class="bg-white rounded-3xl border-2 border-sky-200 shadow-md p-5 space-y-3">
+        <div class="flex items-center justify-between pb-2.5 border-b border-slate-100">
+          <span class="text-[11px] font-bold uppercase tracking-wider text-slate-400">Resumo da Rota Ativa</span>
+          <span id="resumoRvCodigo"
+            class="font-mono text-xs font-black px-2.5 py-1 rounded-lg bg-sky-600 text-white">
+            RV-0000000-2026-0001
+          </span>
+        </div>
 
-    except Exception as e:
-        if conn:
-            try:
-                conn.rollback()
-            except Exception:
-                pass
-        return {"status": "error", "message": str(e), "detail": traceback.format_exc()}
-    finally:
-        if conn:
-            conn.close()
+        <div class="grid grid-cols-2 gap-3 text-xs">
+          <div class="col-span-2 bg-slate-50 p-3 rounded-xl border border-slate-200/80">
+            <span class="text-[10px] font-bold text-slate-400 uppercase block">Veículo em Uso</span>
+            <div class="flex items-center gap-2 mt-0.5">
+              <span id="resumoPlaca" class="font-mono text-xs font-black px-2 py-0.5 rounded bg-slate-900 text-white">ABC1D23</span>
+              <span id="resumoVeiculo" class="font-extrabold text-slate-900 text-sm">Veículo</span>
+            </div>
+          </div>
 
-    return {"status": "ignored"}
+          <div class="bg-slate-50 p-2.5 rounded-xl border border-slate-200/80">
+            <span class="text-[10px] font-bold text-slate-400 uppercase block">Data / Hora Saída</span>
+            <span id="resumoSaida" class="font-bold text-slate-800 mt-0.5 block">00/00/0000 00:00</span>
+          </div>
 
+          <div class="bg-slate-50 p-2.5 rounded-xl border border-slate-200/80">
+            <span class="text-[10px] font-bold text-slate-400 uppercase block">Km Inicial</span>
+            <span id="resumoKmInicial" class="font-mono font-extrabold text-sky-700 text-sm mt-0.5 block">0 km</span>
+          </div>
 
-# =========================================================================
-# EXECUÇÃO PRINCIPAL DO STREAMLIT
-# =========================================================================
-def main():
-    if "mobile_frota_state" not in st.session_state:
-        try:
-            st.session_state["mobile_frota_state"] = {
-                "logo_base64_src": obter_logo_base64(),
-                "dados_iniciais": carregar_estado_frota(),
-                "last_request_id": None,
-                "api_response": None
-            }
-        except Exception:
-            st.error("Erro ao conectar no banco de dados Supabase:")
-            st.code(traceback.format_exc())
-            return
+          <div class="col-span-2 bg-slate-50 p-2.5 rounded-xl border border-slate-200/80">
+            <span class="text-[10px] font-bold text-slate-400 uppercase block">Destino Informado</span>
+            <span id="resumoDestino" class="font-semibold text-slate-800 mt-0.5 block">-</span>
+          </div>
+        </div>
+      </section>
 
-    state = st.session_state["mobile_frota_state"]
-    dados_json_str = json.dumps(state["dados_iniciais"], default=str, ensure_ascii=False)
-    dados_b64 = base64.b64encode(dados_json_str.encode("utf-8")).decode("ascii")
+      <section class="bg-white rounded-3xl border border-slate-200 shadow-md p-5 space-y-4">
+        <div class="flex items-center gap-2.5 pb-2 border-b border-slate-100">
+          <div class="p-2 rounded-xl bg-emerald-100 text-emerald-700">
+            <i data-lucide="flag" class="w-4 h-4"></i>
+          </div>
+          <div>
+            <h3 class="text-sm font-extrabold text-slate-900">Start Final (Encerrar Viagem)</h3>
+            <p class="text-[11px] text-slate-500">Informe a data, hora e quilometragem de retorno</p>
+          </div>
+        </div>
 
-    evento = mobile_frota_component(
-        logo_base64_src=state["logo_base64_src"],
-        dados_b64=dados_b64,
-        api_response=state["api_response"],
-        key="app_mobile_frota_principal"
-    )
+        <form id="formStartFinal" onsubmit="executarStartFinal(event)" class="space-y-3.5">
+          <div class="grid grid-cols-2 gap-3">
+            <div>
+              <label class="block text-xs font-bold text-slate-700 mb-1">Data Final *</label>
+              <input type="date" id="finalData" required onchange="atualizarPreviaEncerramento()"
+                class="w-full text-sm rounded-xl border border-slate-300 bg-white px-3 py-2.5 text-slate-900 font-semibold">
+            </div>
+            <div>
+              <label class="block text-xs font-bold text-slate-700 mb-1">Hora Final *</label>
+              <input type="time" id="finalHora" required onchange="atualizarPreviaEncerramento()"
+                class="w-full text-sm rounded-xl border border-slate-300 bg-white px-3 py-2.5 text-slate-900 font-semibold">
+            </div>
+          </div>
 
-    if isinstance(evento, dict):
-        req_id = evento.get("request_id")
-        endpoint = evento.get("endpoint")
+          <div>
+            <label class="block text-xs font-bold text-slate-700 mb-1">Km Final *</label>
+            <input type="number" step="1" min="0" inputmode="numeric" id="finalKm" required
+              placeholder="Digite o KM atual do painel"
+              oninput="atualizarPreviaEncerramento()"
+              class="w-full text-base font-mono font-extrabold rounded-xl border border-slate-300 bg-white px-3.5 py-3 text-slate-900 focus:outline-none focus:ring-2 focus:ring-emerald-500">
+          </div>
 
-        if req_id and req_id != state["last_request_id"]:
-            state["last_request_id"] = req_id
-            payload = evento.get("payload") or {}
+          <div>
+            <label class="block text-xs font-bold text-slate-700 mb-1">Destino / Rota Realizada</label>
+            <input type="text" id="finalDestino"
+              class="w-full text-sm rounded-xl border border-slate-300 bg-white px-3.5 py-2.5 text-slate-900">
+          </div>
 
-            if endpoint == "/api/action":
-                res = processar_acao_mobile(payload)
-                if res.get("status") == "success":
-                    try:
-                        state["dados_iniciais"] = carregar_estado_frota()
-                    except Exception:
-                        pass
-                state["api_response"] = {"request_id": req_id, "data": res}
-                st.rerun()
+          <div class="grid grid-cols-2 gap-2.5 bg-emerald-50/70 p-3 rounded-2xl border border-emerald-200 text-xs">
+            <div>
+              <span class="text-[10px] font-bold text-emerald-800 uppercase block">KM Percorrido</span>
+              <span id="previaKmPercorrido" class="font-mono font-black text-emerald-700 text-sm">0 km</span>
+            </div>
+            <div class="text-right">
+              <span class="text-[10px] font-bold text-emerald-800 uppercase block">Tempo de Uso</span>
+              <span id="previaTempoUso" class="font-mono font-black text-emerald-700 text-sm">00h 00min</span>
+            </div>
+          </div>
 
-            elif endpoint == "/api/sync":
-                try:
-                    res = {"status": "success", **carregar_estado_frota()}
-                except Exception as e:
-                    res = {"status": "error", "message": str(e)}
-                state["api_response"] = {"request_id": req_id, "data": res}
-                components.html(
-                    f"""
-                    <script>
-                      const respPayload = {json.dumps({"type": "mobile_frota_sync_reply", "request_id": req_id, "data": res})};
-                      const frames = window.parent.document.querySelectorAll('iframe');
-                      frames.forEach(f => {{
-                        try {{ f.contentWindow.postMessage(respPayload, '*'); }} catch (e) {{}}
-                      }});
-                    </script>
-                    """,
-                    height=0,
-                    width=0,
-                )
+          <button type="submit" id="btnConcluirViagem"
+            class="w-full py-3.5 px-4 rounded-2xl bg-emerald-600 hover:bg-emerald-700 active:scale-[0.99] text-white font-bold text-sm shadow-lg shadow-emerald-600/25 transition flex items-center justify-center gap-2 cursor-pointer">
+            <i data-lucide="check-circle-2" class="w-4 h-4"></i>
+            Concluir Viagem (Start Final)
+          </button>
+        </form>
+      </section>
+    </div>
 
+    <div id="secaoNovaViagem" class="hidden space-y-4">
+      <section class="bg-white rounded-3xl border border-slate-200 shadow-md p-5 space-y-3.5">
+        <div class="flex items-center justify-between gap-2 pb-2 border-b border-slate-100">
+          <div class="flex items-center gap-2.5">
+            <div class="p-2 rounded-xl bg-sky-100 text-sky-700">
+              <i data-lucide="car" class="w-4 h-4"></i>
+            </div>
+            <div>
+              <h3 class="text-sm font-extrabold text-slate-900">1. Escolha o Veículo</h3>
+              <p id="subtituloFiltroFrota" class="text-[11px] text-slate-500">Selecione a placa disponível</p>
+            </div>
+          </div>
+          <span id="badgeQtdVeiculosDisponiveis"
+            class="text-[10px] font-bold px-2 py-0.5 rounded-full bg-sky-50 text-sky-700 border border-sky-200">
+            0 veículos
+          </span>
+        </div>
 
-if __name__ == "__main__":
-    main()
+        <div>
+          <label class="block text-xs font-bold text-slate-700 mb-1.5">Veículo (Placa - Descrição) *</label>
+          <select id="selectVeiculoFrota" onchange="aoSelecionarVeiculoMobile()"
+            class="w-full text-sm font-bold rounded-2xl border border-slate-300 bg-white px-3.5 py-3 text-slate-900 focus:outline-none focus:ring-2 focus:ring-sky-500">
+            <option value="">-- Selecione um veículo --</option>
+          </select>
+        </div>
+
+        <div id="alertaVeiculoEmUso"
+          class="hidden p-3.5 rounded-2xl bg-rose-50 border border-rose-300 text-rose-900 space-y-1">
+          <div class="flex items-center gap-2 text-xs font-extrabold text-rose-700">
+            <i data-lucide="ban" class="w-4 h-4 shrink-0"></i>
+            <span>Veículo Indisponível (Viagem em Aberto)</span>
+          </div>
+          <p id="textoVeiculoEmUso" class="text-[11px] text-rose-800 leading-relaxed"></p>
+        </div>
+
+        <div id="cardPreviaVeiculo"
+          class="hidden p-3.5 rounded-2xl bg-sky-50/70 border border-sky-200 space-y-2 text-xs">
+          <div class="flex items-center justify-between">
+            <span class="text-[10px] font-bold text-sky-800 uppercase">Registro de Viagem</span>
+            <span id="previaCodigoRv" class="font-mono text-xs font-black px-2.5 py-0.5 rounded-lg bg-sky-600 text-white">
+              RV-0000000-2026-0001
+            </span>
+          </div>
+          <div class="grid grid-cols-2 gap-2 pt-1 border-t border-sky-200/60">
+            <div>
+              <span class="text-[10px] text-slate-500 block">Placa / Veículo</span>
+              <span id="previaPlacaVeiculo" class="font-bold text-slate-900">-</span>
+            </div>
+            <div class="text-right">
+              <span class="text-[10px] text-slate-500 block">Base / Pernoite</span>
+              <span id="previaPernoiteVeiculo" class="font-semibold text-slate-700">-</span>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <section id="cardFormStartInicial" class="hidden bg-white rounded-3xl border border-slate-200 shadow-md p-5 space-y-4">
+        <div class="flex items-center gap-2.5 pb-2 border-b border-slate-100">
+          <div class="p-2 rounded-xl bg-sky-600 text-white">
+            <i data-lucide="play" class="w-4 h-4"></i>
+          </div>
+          <div>
+            <h3 class="text-sm font-extrabold text-slate-900">2. Start Inicial (Saída)</h3>
+            <p class="text-[11px] text-slate-500">Confira a data/hora atual e informe o Km e destino</p>
+          </div>
+        </div>
+
+        <form id="formStartInicial" onsubmit="executarStartInicial(event)" class="space-y-3.5">
+          <div class="grid grid-cols-2 gap-3">
+            <div>
+              <label class="block text-xs font-bold text-slate-700 mb-1">Data Inicial *</label>
+              <input type="date" id="iniData" required onchange="atualizarPreviaRvAoMudarData()"
+                class="w-full text-sm rounded-xl border border-slate-300 bg-white px-3 py-2.5 text-slate-900 font-semibold">
+            </div>
+            <div>
+              <label class="block text-xs font-bold text-slate-700 mb-1">Hora Inicial *</label>
+              <input type="time" id="iniHora" required
+                class="w-full text-sm rounded-xl border border-slate-300 bg-white px-3 py-2.5 text-slate-900 font-semibold">
+            </div>
+          </div>
+
+          <div>
+            <label class="block text-xs font-bold text-slate-700 mb-1">Km Inicial *</label>
+            <input type="number" step="1" min="1" inputmode="numeric" id="iniKm" required
+              placeholder="Digite o KM atual do painel"
+              class="w-full text-base font-mono font-extrabold rounded-xl border border-slate-300 bg-white px-3.5 py-3 text-slate-900 focus:outline-none focus:ring-2 focus:ring-sky-500">
+          </div>
+
+          <div>
+            <label class="block text-xs font-bold text-slate-700 mb-1">Destino *</label>
+            <input type="text" id="iniDestino" required
+              placeholder="Ex: Cliente Araraquara, Rota Centro..."
+              class="w-full text-sm rounded-xl border border-slate-300 bg-white px-3.5 py-2.5 text-slate-900 focus:outline-none focus:ring-2 focus:ring-sky-500">
+          </div>
+
+          <button type="submit" id="btnIniciarViagem"
+            class="w-full py-3.5 px-4 rounded-2xl bg-sky-600 hover:bg-sky-700 active:scale-[0.99] text-white font-bold text-sm shadow-lg shadow-sky-600/25 transition flex items-center justify-center gap-2 cursor-pointer">
+            <i data-lucide="send" class="w-4 h-4"></i>
+            Iniciar Viagem (Start Inicial)
+          </button>
+        </form>
+      </section>
+    </div>
+
+  </div>
+
+  <script>
+    lucide.createIcons();
+
+    const BACKEND_API_URL = "/api/action";
+    const STORAGE_KEY_USER = "mobile_frota_usuario_sessao";
+
+    let estadoApp = {
+      usuarios: [],
+      frota: [],
+      viagens_abertas: [],
+      ultimas_viagens: [],
+      server_date: "",
+      server_time: "",
+      server_year: ""
+    };
+
+    let usuarioLogado = null;
+    let viagemAtivaCondutor = null;
+
+    function decodificarBase64Utf8(b64Str) {
+      if (!b64Str) return {};
+      const binString = atob(b64Str.trim());
+      const bytes = new Uint8Array(binString.length);
+      for (let i = 0; i < binString.length; i++) {
+        bytes[i] = binString.charCodeAt(i);
+      }
+      return JSON.parse(new TextDecoder("utf-8").decode(bytes));
+    }
+
+    function normalizarTexto(txt) {
+      return String(txt || "")
+        .normalize("NFD")
+        .replace(/[\u0300-\u036f]/g, "")
+        .replace(/\s+/g, " ")
+        .trim()
+        .toLowerCase();
+    }
+
+    function limparPlaca(p) {
+      return String(p || "").replace(/[^A-Za-z0-9]/g, "").toUpperCase();
+    }
+
+    function dataIsoParaPtBr(isoStr) {
+      if (!isoStr) return "-";
+      const s = String(isoStr).trim();
+      if (/^\d{4}-\d{2}-\d{2}/.test(s)) {
+        const [a, m, d] = s.substring(0, 10).split("-");
+        return `${d}/${m}/${a}`;
+      }
+      return s;
+    }
+
+    function obterDataAtualLocal() {
+      const d = new Date();
+      const pad = (n) => String(n).padStart(2, "0");
+      return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
+    }
+
+    function obterHoraAtualLocal() {
+      const d = new Date();
+      const pad = (n) => String(n).padStart(2, "0");
+      return `${pad(d.getHours())}:${pad(d.getMinutes())}`;
+    }
+
+    function abrirLoading(titulo, sub) {
+      document.getElementById("modalTitulo").innerText = titulo;
+      document.getElementById("modalSub").innerText = sub;
+      document.getElementById("modalProcessando").classList.remove("hidden");
+    }
+
+    function fecharLoading() {
+      document.getElementById("modalProcessando").classList.add("hidden");
+    }
+
+    function exibirFeedback(msg, tipo = "sucesso") {
+      const box = document.getElementById("boxFeedbackGlobal");
+      const msgEl = document.getElementById("msgFeedbackGlobal");
+      const iconEl = document.getElementById("iconFeedbackGlobal");
+      if (!box || !msgEl) return;
+
+      msgEl.innerText = msg;
+      if (tipo === "erro") {
+        box.className = "p-3.5 rounded-2xl border bg-rose-50 border-rose-200 text-rose-800 text-xs font-semibold flex items-start justify-between gap-2 shadow-sm";
+        iconEl.setAttribute("data-lucide", "alert-circle");
+      } else {
+        box.className = "p-3.5 rounded-2xl border bg-emerald-50 border-emerald-200 text-emerald-900 text-xs font-semibold flex items-start justify-between gap-2 shadow-sm";
+        iconEl.setAttribute("data-lucide", "check-circle");
+      }
+      box.classList.remove("hidden");
+      lucide.createIcons();
+      setTimeout(setStreamlitFrameHeight, 100);
+    }
+
+    function salvarSessaoLocal(userObj) {
+      usuarioLogado = userObj;
+      try {
+        localStorage.setItem(STORAGE_KEY_USER, JSON.stringify(userObj));
+      } catch (e) { }
+    }
+
+    function carregarSessaoLocal() {
+      try {
+        const raw = localStorage.getItem(STORAGE_KEY_USER);
+        if (raw) {
+          const parsed = JSON.parse(raw);
+          if (parsed && parsed.usuario) return parsed;
+        }
+      } catch (e) { }
+      return null;
+    }
+
+    function limparSessaoLocal() {
+      usuarioLogado = null;
+      viagemAtivaCondutor = null;
+      try {
+        localStorage.removeItem(STORAGE_KEY_USER);
+      } catch (e) { }
+    }
+
+    async function executarLoginMobile(e) {
+      if (e) e.preventDefault();
+      const u = document.getElementById("inputLoginUsuario").value.trim().toLowerCase();
+      const p = document.getElementById("inputLoginSenha").value.trim();
+      const boxErro = document.getElementById("boxErroLogin");
+      const msgErro = document.getElementById("msgErroLogin");
+
+      if (!u || !p) return;
+
+      const userLocal = (estadoApp.usuarios || []).find(item => {
+        const uBanco = String(item.usuario || "").trim().toLowerCase();
+        const sBanco = String(item.senha || "").trim();
+        return uBanco === u && sBanco === p;
+      });
+
+      if (userLocal) {
+        boxErro.classList.add("hidden");
+        salvarSessaoLocal({
+          id: userLocal.id,
+          nome: userLocal.nome,
+          usuario: userLocal.usuario,
+          acesso: userLocal.acesso || "Geral"
+        });
+        renderizarInterfaceLogada();
+        sincronizarSilencioso();
+        return;
+      }
+
+      abrirLoading("Autenticando...", "Validando acesso na tabela usuario_frota.");
+      try {
+        const resp = await fetch(BACKEND_API_URL, {
+          method: "POST",
+          headers: { "Content-Type": "application/json; charset=utf-8" },
+          body: new Blob([JSON.stringify({ acao: "login", usuario: u, senha: p })], { type: "application/json" })
+        });
+        const data = await resp.json();
+        fecharLoading();
+
+        if (!resp.ok || data.status !== "success" || !data.user) {
+          msgErro.innerText = data.message || "Usuário ou senha incorretos na tabela usuario_frota!";
+          boxErro.classList.remove("hidden");
+          return;
+        }
+
+        boxErro.classList.add("hidden");
+        atualizarEstadoComResposta(data);
+        salvarSessaoLocal(data.user);
+        renderizarInterfaceLogada();
+      } catch (err) {
+        fecharLoading();
+        msgErro.innerText = "Falha de conexão: " + err.message;
+        boxErro.classList.remove("hidden");
+      }
+    }
+
+    function executarLogoutMobile() {
+      limparSessaoLocal();
+      document.getElementById("formLoginMobile").reset();
+      document.getElementById("telaAppLogado").classList.add("hidden");
+      document.getElementById("telaLogin").classList.remove("hidden");
+      setTimeout(setStreamlitFrameHeight, 100);
+    }
+
+    function atualizarEstadoComResposta(data) {
+      if (Array.isArray(data.usuarios)) estadoApp.usuarios = data.usuarios;
+      if (Array.isArray(data.frota)) estadoApp.frota = data.frota;
+      if (Array.isArray(data.viagens_abertas)) estadoApp.viagens_abertas = data.viagens_abertas;
+      if (Array.isArray(data.ultimas_viagens)) estadoApp.ultimas_viagens = data.ultimas_viagens;
+      if (data.server_date) estadoApp.server_date = data.server_date;
+      if (data.server_time) estadoApp.server_time = data.server_time;
+      if (data.server_year) estadoApp.server_year = data.server_year;
+
+      if (usuarioLogado && Array.isArray(estadoApp.usuarios)) {
+        const atualizado = estadoApp.usuarios.find(
+          x => String(x.usuario || "").trim().toLowerCase() === String(usuarioLogado.usuario || "").trim().toLowerCase()
+        );
+        if (atualizado) {
+          salvarSessaoLocal({
+            id: atualizado.id,
+            nome: atualizado.nome,
+            usuario: atualizado.usuario,
+            acesso: atualizado.acesso || "Geral"
+          });
+        }
+      }
+    }
+
+    async function sincronizarSilencioso() {
+      if (!usuarioLogado) return;
+      try {
+        const resp = await fetch(BACKEND_API_URL, {
+          method: "POST",
+          headers: { "Content-Type": "application/json; charset=utf-8" },
+          body: new Blob([JSON.stringify({ acao: "sync" })], { type: "application/json" })
+        });
+        const data = await resp.json();
+        if (resp.ok && data.status === "success") {
+          atualizarEstadoComResposta(data);
+          renderizarInterfaceLogada();
+        }
+      } catch (e) { }
+    }
+
+    async function sincronizarAgora() {
+      if (!usuarioLogado) return;
+      abrirLoading("Sincronizando...", "Consultando status atual da frota.");
+      try {
+        await sincronizarSilencioso();
+      } finally {
+        fecharLoading();
+      }
+    }
+
+    function encontrarViagemAbertaUsuario() {
+      if (!usuarioLogado) return null;
+      const nomeNorm = normalizarTexto(usuarioLogado.nome);
+      const loginNorm = normalizarTexto(usuarioLogado.usuario);
+
+      return (estadoApp.viagens_abertas || []).find(v => {
+        const cNorm = normalizarTexto(v.condutor);
+        if (!cNorm) return false;
+        return cNorm === nomeNorm || (loginNorm && cNorm === loginNorm);
+      }) || null;
+    }
+
+    function renderizarInterfaceLogada() {
+      if (!usuarioLogado) {
+        document.getElementById("telaLogin").classList.remove("hidden");
+        document.getElementById("telaAppLogado").classList.add("hidden");
+        return;
+      }
+
+      document.getElementById("telaLogin").classList.add("hidden");
+      document.getElementById("telaAppLogado").classList.remove("hidden");
+      document.getElementById("headerNomeCondutor").innerText = usuarioLogado.nome || usuarioLogado.usuario;
+      document.getElementById("headerBaseCondutor").innerText = usuarioLogado.acesso || "Geral";
+
+      viagemAtivaCondutor = encontrarViagemAbertaUsuario();
+
+      const secEmAndamento = document.getElementById("secaoViagemEmAndamento");
+      const secNovaViagem = document.getElementById("secaoNovaViagem");
+
+      if (viagemAtivaCondutor) {
+        secEmAndamento.classList.remove("hidden");
+        secNovaViagem.classList.add("hidden");
+
+        document.getElementById("resumoRvCodigo").innerText = viagemAtivaCondutor.registro_de_viagem || `#${viagemAtivaCondutor.id}`;
+        document.getElementById("resumoPlaca").innerText = limparPlaca(viagemAtivaCondutor.placa);
+        document.getElementById("resumoVeiculo").innerText = viagemAtivaCondutor.veiculo || "Veículo";
+        document.getElementById("resumoSaida").innerText = `${dataIsoParaPtBr(viagemAtivaCondutor.data_inicial)} às ${String(viagemAtivaCondutor.hora_inicial || "").substring(0, 5)}`;
+        document.getElementById("resumoKmInicial").innerText = `${Number(viagemAtivaCondutor.km_inicial || 0).toLocaleString("pt-BR")} km`;
+        document.getElementById("resumoDestino").innerText = viagemAtivaCondutor.destino || "-";
+
+        document.getElementById("finalData").value = estadoApp.server_date || obterDataAtualLocal();
+        document.getElementById("finalHora").value = estadoApp.server_time || obterHoraAtualLocal();
+        document.getElementById("finalKm").value = "";
+        document.getElementById("finalDestino").value = viagemAtivaCondutor.destino || "";
+        atualizarPreviaEncerramento();
+      } else {
+        secEmAndamento.classList.add("hidden");
+        secNovaViagem.classList.remove("hidden");
+        popularSelectVeiculosMobile();
+      }
+
+      lucide.createIcons();
+      setTimeout(setStreamlitFrameHeight, 150);
+    }
+
+    function popularSelectVeiculosMobile() {
+      const sel = document.getElementById("selectVeiculoFrota");
+      const subEl = document.getElementById("subtituloFiltroFrota");
+      const badgeEl = document.getElementById("badgeQtdVeiculosDisponiveis");
+      if (!sel) return;
+
+      const valorAnterior = sel.value;
+      const acessoBruto = String(usuarioLogado?.acesso || "Geral").trim();
+      const acessoNorm = normalizarTexto(acessoBruto);
+      const acessoGeral = ["geral", "todas", "todos", "adm", "admin", ""].includes(acessoNorm);
+
+      if (subEl) {
+        subEl.innerText = acessoGeral
+          ? "Acesso Geral: todos os veículos da frota"
+          : `Base: ${acessoBruto} (somente veículos desta cidade)`;
+      }
+
+      const veiculosFiltrados = (estadoApp.frota || []).filter(v => {
+        if (acessoGeral) return true;
+        const pernoiteNorm = normalizarTexto(v.local_pernoite);
+        return pernoiteNorm === acessoNorm || pernoiteNorm.includes(acessoNorm) || acessoNorm.includes(pernoiteNorm);
+      });
+
+      if (badgeEl) {
+        badgeEl.innerText = `${veiculosFiltrados.length} veículo(s)`;
+      }
+
+      const mapaOcupados = new Map();
+      (estadoApp.viagens_abertas || []).forEach(va => {
+        const p = limparPlaca(va.placa);
+        if (p) mapaOcupados.set(p, va);
+      });
+
+      if (veiculosFiltrados.length === 0) {
+        sel.innerHTML = `<option value="">Nenhum veículo cadastrado para ${acessoBruto}</option>`;
+        aoSelecionarVeiculoMobile();
+        return;
+      }
+
+      sel.innerHTML = '<option value="">-- Selecione um veículo --</option>';
+      veiculosFiltrados.forEach(v => {
+        const placa = limparPlaca(v.placa);
+        const desc = String(v.descricao || "").trim();
+        const ocupada = mapaOcupados.get(placa);
+
+        const opt = document.createElement("option");
+        opt.value = placa;
+        opt.textContent = ocupada
+          ? `${placa} - ${desc} [EM USO: ${ocupada.condutor}]`
+          : `${placa} - ${desc}`;
+        sel.appendChild(opt);
+      });
+
+      if (valorAnterior && Array.from(sel.options).some(o => o.value === valorAnterior)) {
+        sel.value = valorAnterior;
+      }
+      aoSelecionarVeiculoMobile();
+    }
+
+    function calcularPreviaProximoRv(placaLimpa, anoStr) {
+      const prefixo = `RV-${placaLimpa}-${anoStr}-`;
+      let maior = 0;
+
+      const todas = [...(estadoApp.ultimas_viagens || []), ...(estadoApp.viagens_abertas || [])];
+      todas.forEach(v => {
+        const rv = String(v.registro_de_viagem || "").trim().toUpperCase();
+        if (rv.startsWith(prefixo)) {
+          const partes = rv.split("-");
+          if (partes.length === 4 && /^\d+$/.test(partes[3])) {
+            const num = parseInt(partes[3], 10);
+            if (num > maior) maior = num;
+          }
+        }
+      });
+
+      return `${prefixo}${String(maior + 1).padStart(4, "0")}`;
+    }
+
+    function aoSelecionarVeiculoMobile() {
+      const placaSel = limparPlaca(document.getElementById("selectVeiculoFrota")?.value);
+      const alertaUso = document.getElementById("alertaVeiculoEmUso");
+      const textoUso = document.getElementById("textoVeiculoEmUso");
+      const cardPrevia = document.getElementById("cardPreviaVeiculo");
+      const cardFormIni = document.getElementById("cardFormStartInicial");
+
+      alertaUso.classList.add("hidden");
+      cardPrevia.classList.add("hidden");
+      cardFormIni.classList.add("hidden");
+
+      if (!placaSel) {
+        setTimeout(setStreamlitFrameHeight, 100);
+        return;
+      }
+
+      const viagemOcupando = (estadoApp.viagens_abertas || []).find(va => limparPlaca(va.placa) === placaSel);
+      if (viagemOcupando) {
+        textoUso.innerHTML = `A placa <strong>${placaSel}</strong> está em viagem aberta (<strong>${viagemOcupando.registro_de_viagem}</strong>) iniciada por <strong>${viagemOcupando.condutor}</strong> em ${dataIsoParaPtBr(viagemOcupando.data_inicial)} às ${String(viagemOcupando.hora_inicial || "").substring(0, 5)}. Escolha outro veículo.`;
+        alertaUso.classList.remove("hidden");
+        lucide.createIcons();
+        setTimeout(setStreamlitFrameHeight, 100);
+        return;
+      }
+
+      const veiculoObj = (estadoApp.frota || []).find(f => limparPlaca(f.placa) === placaSel);
+      const dtIniEl = document.getElementById("iniData");
+      const hrIniEl = document.getElementById("iniHora");
+
+      if (!dtIniEl.value) dtIniEl.value = estadoApp.server_date || obterDataAtualLocal();
+      if (!hrIniEl.value) hrIniEl.value = estadoApp.server_time || obterHoraAtualLocal();
+
+      const anoRef = (dtIniEl.value || estadoApp.server_year || String(new Date().getFullYear())).substring(0, 4);
+      const rvPrevisto = calcularPreviaProximoRv(placaSel, anoRef);
+
+      document.getElementById("previaCodigoRv").innerText = rvPrevisto;
+      document.getElementById("previaPlacaVeiculo").innerText = `${placaSel} - ${veiculoObj?.descricao || ""}`;
+      document.getElementById("previaPernoiteVeiculo").innerText = veiculoObj?.local_pernoite || "Geral";
+
+      cardPrevia.classList.remove("hidden");
+      cardFormIni.classList.remove("hidden");
+      lucide.createIcons();
+      setTimeout(setStreamlitFrameHeight, 120);
+    }
+
+    function atualizarPreviaRvAoMudarData() {
+      const placaSel = limparPlaca(document.getElementById("selectVeiculoFrota")?.value);
+      const dtIni = document.getElementById("iniData")?.value;
+      if (placaSel && dtIni && dtIni.length >= 4) {
+        document.getElementById("previaCodigoRv").innerText = calcularPreviaProximoRv(placaSel, dtIni.substring(0, 4));
+      }
+    }
+
+    async function executarStartInicial(e) {
+      if (e) e.preventDefault();
+      if (!usuarioLogado) return;
+
+      const placaSel = limparPlaca(document.getElementById("selectVeiculoFrota").value);
+      if (!placaSel) {
+        exibirFeedback("Selecione um veículo da frota.", "erro");
+        return;
+      }
+
+      const veiculoObj = (estadoApp.frota || []).find(f => limparPlaca(f.placa) === placaSel);
+      const data_inicial = document.getElementById("iniData").value;
+      const hora_inicial = document.getElementById("iniHora").value;
+      const km_inicial = parseFloat(document.getElementById("iniKm").value) || 0;
+      const destino = document.getElementById("iniDestino").value.trim();
+
+      if (km_inicial <= 0) {
+        exibirFeedback("O Km Inicial deve ser maior que zero.", "erro");
+        return;
+      }
+      if (!destino) {
+        exibirFeedback("Informe o destino da viagem.", "erro");
+        return;
+      }
+
+      const btn = document.getElementById("btnIniciarViagem");
+      btn.disabled = true;
+      abrirLoading("Iniciando Viagem...", "Gerando registro RV e gravando saída no banco.");
+
+      try {
+        const resp = await fetch(BACKEND_API_URL, {
+          method: "POST",
+          headers: { "Content-Type": "application/json; charset=utf-8" },
+          body: new Blob([JSON.stringify({
+            acao: "iniciar_viagem",
+            condutor: usuarioLogado.nome || usuarioLogado.usuario,
+            placa: placaSel,
+            veiculo: veiculoObj?.descricao || "",
+            data_inicial,
+            hora_inicial,
+            km_inicial,
+            destino
+          })], { type: "application/json" })
+        });
+        const data = await resp.json();
+        fecharLoading();
+
+        if (!resp.ok || data.status !== "success") {
+          exibirFeedback(data.message || "Não foi possível iniciar a viagem.", "erro");
+          if (data.viagens_abertas) {
+            atualizarEstadoComResposta(data);
+            renderizarInterfaceLogada();
+          }
+          return;
+        }
+
+        document.getElementById("formStartInicial").reset();
+        atualizarEstadoComResposta(data);
+        renderizarInterfaceLogada();
+        exibirFeedback(data.message || "Viagem iniciada com sucesso!", "sucesso");
+      } catch (err) {
+        fecharLoading();
+        exibirFeedback("Erro ao registrar saída: " + err.message, "erro");
+      } finally {
+        btn.disabled = false;
+      }
+    }
+
+    function atualizarPreviaEncerramento() {
+      if (!viagemAtivaCondutor) return;
+      const kmIni = Number(viagemAtivaCondutor.km_inicial || 0);
+      const kmFim = parseFloat(document.getElementById("finalKm").value);
+
+      if (!isNaN(kmFim) && kmFim >= kmIni) {
+        document.getElementById("previaKmPercorrido").innerText = `${(kmFim - kmIni).toLocaleString("pt-BR")} km`;
+      } else {
+        document.getElementById("previaKmPercorrido").innerText = "0 km";
+      }
+
+      const dtIni = String(viagemAtivaCondutor.data_inicial || "").substring(0, 10);
+      const hrIni = String(viagemAtivaCondutor.hora_inicial || "").substring(0, 5);
+      const dtFim = document.getElementById("finalData").value;
+      const hrFim = document.getElementById("finalHora").value;
+
+      if (dtIni && hrIni && dtFim && hrFim) {
+        const msIni = new Date(`${dtIni}T${hrIni}:00`).getTime();
+        const msFim = new Date(`${dtFim}T${hrFim}:00`).getTime();
+        if (!isNaN(msIni) && !isNaN(msFim) && msFim >= msIni) {
+          const totalMin = Math.floor((msFim - msIni) / 60000);
+          const h = Math.floor(totalMin / 60);
+          const m = totalMin % 60;
+          document.getElementById("previaTempoUso").innerText = `${String(h).padStart(2, "0")}h ${String(m).padStart(2, "0")}min`;
+        } else {
+          document.getElementById("previaTempoUso").innerText = "00h 00min";
+        }
+      }
+    }
+
+    async function executarStartFinal(e) {
+      if (e) e.preventDefault();
+      if (!usuarioLogado || !viagemAtivaCondutor) return;
+
+      const kmIni = Number(viagemAtivaCondutor.km_inicial || 0);
+      const data_final = document.getElementById("finalData").value;
+      const hora_final = document.getElementById("finalHora").value;
+      const km_final = parseFloat(document.getElementById("finalKm").value);
+      const destino = document.getElementById("finalDestino").value.trim();
+
+      if (isNaN(km_final) || km_final <= 0) {
+        exibirFeedback("Informe o Km Final do veículo.", "erro");
+        return;
+      }
+      if (km_final < kmIni) {
+        exibirFeedback(`O Km Final (${km_final}) não pode ser menor que o Km Inicial (${kmIni}).`, "erro");
+        return;
+      }
+
+      const btn = document.getElementById("btnConcluirViagem");
+      btn.disabled = true;
+      abrirLoading("Concluindo Viagem...", "Calculando quilometragem, tempo de uso e encerrando rota.");
+
+      try {
+        const resp = await fetch(BACKEND_API_URL, {
+          method: "POST",
+          headers: { "Content-Type": "application/json; charset=utf-8" },
+          body: new Blob([JSON.stringify({
+            acao: "finalizar_viagem",
+            id: viagemAtivaCondutor.id,
+            registro_de_viagem: viagemAtivaCondutor.registro_de_viagem,
+            data_final,
+            hora_final,
+            km_final,
+            destino
+          })], { type: "application/json" })
+        });
+        const data = await resp.json();
+        fecharLoading();
+
+        if (!resp.ok || data.status !== "success") {
+          exibirFeedback(data.message || "Falha ao concluir viagem.", "erro");
+          return;
+        }
+
+        atualizarEstadoComResposta(data);
+        renderizarInterfaceLogada();
+        exibirFeedback(data.message || "Viagem concluída com sucesso!", "sucesso");
+      } catch (err) {
+        fecharLoading();
+        exibirFeedback("Erro ao encerrar viagem: " + err.message, "erro");
+      } finally {
+        btn.disabled = false;
+      }
+    }
+
+    window.__inicializarMobileFrota = function(args) {
+      try {
+        if (args.logo_base64_src) {
+          const l1 = document.getElementById("loginLogoImg");
+          const l2 = document.getElementById("headerLogoImg");
+          if (l1) { l1.src = args.logo_base64_src; l1.classList.remove("hidden"); }
+          if (l2) { l2.src = args.logo_base64_src; l2.classList.remove("hidden"); }
+        }
+
+        const dados = args.dados_b64 ? decodificarBase64Utf8(args.dados_b64) : {};
+        atualizarEstadoComResposta(dados);
+
+        const sessaoSalva = carregarSessaoLocal();
+        if (sessaoSalva) {
+          usuarioLogado = sessaoSalva;
+          atualizarEstadoComResposta(dados);
+          renderizarInterfaceLogada();
+          sincronizarSilencioso();
+        } else {
+          document.getElementById("telaLogin").classList.remove("hidden");
+          document.getElementById("telaAppLogado").classList.add("hidden");
+        }
+        setTimeout(setStreamlitFrameHeight, 150);
+      } catch (err) {
+        console.error("Erro ao inicializar app mobile frota:", err);
+      }
+    };
+  </script>
+</body>
+
+</html>
