@@ -24,7 +24,7 @@ def obter_agora_brasil():
 
 
 # -------------------------------------------------------------
-# 1. CONFIGURAÇÃO DA PÁGINA E CSS (GRADIENTE ROXO + CAMPOS 100% BRANCOS)
+# 1. CONFIGURAÇÃO DA PÁGINA E CSS (GRADIENTE ROXO + 100% LIGHT MODE)
 # -------------------------------------------------------------
 st.set_page_config(
     page_title="Gestão de Frota",
@@ -69,8 +69,14 @@ st.markdown("""
         body,
         .stApp,
         [data-testid="stAppViewContainer"],
-        [data-testid="stAppViewContainer"] > .main {
+        [data-testid="stAppViewContainer"] > .main,
+        [data-theme="dark"],
+        [data-theme="light"] {
             color-scheme: light !important;
+            --primary-color: #2563EB !important;
+            --background-color: #FFFFFF !important;
+            --secondary-background-color: #FFFFFF !important;
+            --text-color: #0F172A !important;
             background-color: #110426 !important;
             background-image: 
                 radial-gradient(at 93.6% 5.6%, hsla(267.8, 100%, 14%, 1) 0%, hsla(267.8, 100%, 14%, 0) 100%), 
@@ -245,7 +251,30 @@ st.markdown("""
         }
 
         /* =====================================================================
-           CAMPOS DE FORMULÁRIO 100% BRANCOS (#FFFFFF) EM QUALQUER TEMA DO SO
+           MENSAGENS DE ALERTA (WARNING, ERROR, SUCCESS, INFO) EM TEMA CLARO
+           ===================================================================== */
+        div[data-testid="stAlert"] {
+            background-color: #FEF3C7 !important;
+            border: 1px solid #F59E0B !important;
+            border-radius: 12px !important;
+            color: #78350F !important;
+            padding: 14px 16px !important;
+        }
+        div[data-testid="stAlert"] p,
+        div[data-testid="stAlert"] span,
+        div[data-testid="stAlert"] div,
+        div[data-testid="stAlert"] strong,
+        div[data-testid="stAlert"] b {
+            color: #0F172A !important;
+            -webkit-text-fill-color: #0F172A !important;
+        }
+        div[data-testid="stAlert"] svg {
+            fill: #B45309 !important;
+            color: #B45309 !important;
+        }
+
+        /* =====================================================================
+           CAMPOS DE FORMULÁRIO 100% BRANCOS (DATA INICIAL/FINAL, HORA INICIAL/FINAL, KM, PLACA, DESTINO)
            ===================================================================== */
         [data-testid="stTextInput"] div[data-baseweb="input"],
         [data-testid="stTextInput"] div[data-baseweb="base-input"],
@@ -257,9 +286,13 @@ st.markdown("""
         [data-testid="stDateInput"] div[data-baseweb="input"],
         [data-testid="stDateInput"] div[data-baseweb="base-input"],
         [data-testid="stDateInput"] div[data-baseweb="input"] > div,
+        [data-testid="stDateInput"] > div,
+        [data-testid="stTimeInput"] div[data-baseweb="select"],
         [data-testid="stTimeInput"] div[data-baseweb="select"] > div,
         [data-testid="stTimeInput"] div[data-baseweb="select"] > div > div,
         [data-testid="stTimeInput"] div[data-baseweb="input"],
+        [data-testid="stTimeInput"] > div,
+        [data-testid="stSelectbox"] div[data-baseweb="select"],
         [data-testid="stSelectbox"] div[data-baseweb="select"] > div,
         [data-testid="stSelectbox"] div[data-baseweb="select"] > div > div,
         div[data-baseweb="input"],
@@ -351,7 +384,8 @@ st.markdown("""
         div[data-baseweb="calendar"],
         div[data-baseweb="calendar"] div,
         div[data-baseweb="calendar"] button,
-        div[data-baseweb="calendar"] span {
+        div[data-baseweb="calendar"] span,
+        div[data-baseweb="calendar"] select {
             background-color: #FFFFFF !important;
             color: #0F172A !important;
             -webkit-text-fill-color: #0F172A !important;
@@ -453,7 +487,7 @@ st.markdown("""
 """, unsafe_allow_html=True)
 
 # -------------------------------------------------------------
-# 1.1 BLINDAGEM JAVASCRIPT EM TEMPO REAL PARA FORÇAR INPUTS BRANCOS
+# 1.1 BLINDAGEM JAVASCRIPT EM TEMPO REAL PARA FORÇAR INPUTS E ALERTAS CLAROS
 # -------------------------------------------------------------
 components.html(
     """
@@ -461,25 +495,38 @@ components.html(
       (function() {
         const doc = window.parent.document;
 
-        function forcarInputsBrancos() {
-          const seletoresContainers = [
+        function forcarTemaClaro() {
+          // 1. Força atributos de tema claro na raiz
+          doc.documentElement.setAttribute('data-theme', 'light');
+          doc.body.setAttribute('data-theme', 'light');
+          const appRoot = doc.querySelector('.stApp');
+          if (appRoot) appRoot.setAttribute('data-theme', 'light');
+
+          // 2. Força fundo branco em todos os containers de input, select, data e hora
+          const seletoresBrancos = [
+            '[data-testid="stTextInput"] div',
+            '[data-testid="stNumberInput"] div',
+            '[data-testid="stDateInput"] div',
+            '[data-testid="stTimeInput"] div',
+            '[data-testid="stSelectbox"] div',
+            '[data-testid="stNumberInputContainer"]',
             'div[data-baseweb="input"]',
             'div[data-baseweb="base-input"]',
             'div[data-baseweb="select"]',
             'div[data-baseweb="select"] > div',
-            'div[data-testid="stNumberInputContainer"]',
             'div[data-baseweb="popover"]',
             'div[data-baseweb="popover"] > div',
             'ul[data-baseweb="menu"]',
             'div[data-baseweb="calendar"]'
           ];
-          doc.querySelectorAll(seletoresContainers.join(',')).forEach(el => {
+          doc.querySelectorAll(seletoresBrancos.join(',')).forEach(el => {
             el.style.setProperty('background-color', '#FFFFFF', 'important');
             el.style.setProperty('background', '#FFFFFF', 'important');
             el.style.setProperty('color', '#0F172A', 'important');
           });
 
-          doc.querySelectorAll('div[data-baseweb="input"] *, div[data-baseweb="select"] *, input').forEach(el => {
+          // 3. Força texto escuro em todos os inputs e textos internos dos widgets
+          doc.querySelectorAll('input, [data-testid="stDateInput"] *, [data-testid="stTimeInput"] *, [data-testid="stSelectbox"] *, [data-testid="stTextInput"] *, [data-testid="stNumberInput"] *, ul[data-baseweb="menu"] *, div[data-baseweb="calendar"] *').forEach(el => {
             const tag = el.tagName ? el.tagName.toLowerCase() : '';
             if (tag === 'svg' || tag === 'path') return;
             el.style.setProperty('background-color', '#FFFFFF', 'important');
@@ -487,17 +534,43 @@ components.html(
             el.style.setProperty('-webkit-text-fill-color', '#0F172A', 'important');
           });
 
-          // Mantém o summary do Menu do Condutor com texto branco sobre o gradiente roxo
+          // 4. Força alertas (st.warning, st.error, st.success, st.info) com fundo claro e fonte escura legível
+          doc.querySelectorAll('div[data-testid="stAlert"]').forEach(alerta => {
+            const txt = (alerta.innerText || '').toLowerCase();
+            let bg = '#EFF6FF';
+            let border = '#93C5FD';
+            if (txt.includes('indisponível') || txt.includes('incorretos') || txt.includes('erro') || txt.includes('por favor') || txt.includes('duplicado') || txt.includes('não pode')) {
+              bg = '#FEF2F2';
+              border = '#FCA5A5';
+            } else if (txt.includes('andamento') || txt.includes('aberto') || txt.includes('aguarde') || txt.includes('nenhum veículo')) {
+              bg = '#FFFBEB';
+              border = '#FCD34D';
+            } else if (txt.includes('sucesso') || txt.includes('iniciada') || txt.includes('finalizada')) {
+              bg = '#ECFDF5';
+              border = '#6EE7B7';
+            }
+            alerta.style.setProperty('background-color', bg, 'important');
+            alerta.style.setProperty('border-color', border, 'important');
+            alerta.querySelectorAll('*').forEach(child => {
+              const t = child.tagName ? child.tagName.toLowerCase() : '';
+              if (t === 'svg' || t === 'path') return;
+              child.style.setProperty('background-color', 'transparent', 'important');
+              child.style.setProperty('color', '#0F172A', 'important');
+              child.style.setProperty('-webkit-text-fill-color', '#0F172A', 'important');
+            });
+          });
+
+          // 5. Mantém o summary do Menu do Condutor com texto branco sobre o gradiente roxo
           doc.querySelectorAll('div[data-testid="stExpander"] summary, div[data-testid="stExpander"] summary *').forEach(el => {
             el.style.setProperty('color', '#FFFFFF', 'important');
             el.style.setProperty('-webkit-text-fill-color', '#FFFFFF', 'important');
           });
         }
 
-        forcarInputsBrancos();
-        const observer = new MutationObserver(() => forcarInputsBrancos());
+        forcarTemaClaro();
+        const observer = new MutationObserver(() => forcarTemaClaro());
         observer.observe(doc.body, { childList: true, subtree: true, attributes: true });
-        setInterval(forcarInputsBrancos, 500);
+        setInterval(forcarTemaClaro, 350);
       })();
     </script>
     """,
@@ -583,7 +656,7 @@ def normalizar_texto(texto):
     if not isinstance(texto, str):
         texto = str(texto)
     texto = unicodedata.normalize('NFKD', texto).encode('ASCII', 'ignore').decode('ASCII')
-    return texto.strip().lower()
+    return re.sub(r'\s+', ' ', texto).strip().lower()
 
 
 def limpar_placa(placa_str):
@@ -594,7 +667,7 @@ def eh_vazio_ou_nan(val):
     if val is None:
         return True
     s = str(val).strip().lower()
-    return s in ["", "nan", "none", "null", "-", "--"]
+    return s in ["", "nan", "none", "null", "-", "--", "nat"]
 
 
 def extrair_inteiro_km(valor):
@@ -737,6 +810,67 @@ def carregar_lancamentos_existentes():
         return pd.DataFrame()
 
 
+def mapear_viagens_abertas(df_lanc):
+    """Identifica todas as viagens em aberto no banco e indexa por condutor e por placa."""
+    lista_abertas = []
+    veiculos_em_uso = {}
+
+    if df_lanc.empty:
+        return lista_abertas, veiculos_em_uso
+
+    for _, row in df_lanc.iterrows():
+        data_fim = row.get("data_final")
+        km_fim = row.get("km_final")
+        cond_row = str(row.get("condutor") or "").strip()
+        placa_row = str(row.get("placa") or "").strip()
+        rv_row = str(row.get("registro_de_viagem") or "").strip()
+
+        try:
+            km_fim_num = float(km_fim) if (km_fim is not None and not eh_vazio_ou_nan(km_fim)) else 0.0
+        except Exception:
+            km_fim_num = 0.0
+
+        viagem_aberta = eh_vazio_ou_nan(data_fim) or km_fim_num <= 0
+
+        if viagem_aberta:
+            info_aberta = {
+                "id": row.get("id"),
+                "rv": rv_row or f"ID-{row.get('id')}",
+                "condutor": cond_row,
+                "condutor_norm": normalizar_texto(cond_row),
+                "placa": placa_row,
+                "veiculo": str(row.get("veiculo") or "").strip(),
+                "data_inicial": str(row.get("data_inicial_br") or "").strip(),
+                "horario_inicial": str(row.get("hora_inicial_str") or "").strip(),
+                "km_inicial": str(extrair_inteiro_km(row.get("km_inicial"))),
+                "destino": str(row.get("destino") or "").strip()
+            }
+            lista_abertas.append(info_aberta)
+
+            placa_k = limpar_placa(placa_row)
+            if placa_k:
+                veiculos_em_uso[placa_k] = info_aberta
+
+    return lista_abertas, veiculos_em_uso
+
+
+def encontrar_viagem_aberta_do_condutor(lista_abertas, nome_condutor, usuario_login):
+    """Localiza qualquer viagem em aberto vinculada ao nome completo ou usuário logado."""
+    nome_norm = normalizar_texto(nome_condutor)
+    user_norm = normalizar_texto(usuario_login)
+
+    for v in lista_abertas:
+        c_norm = v.get("condutor_norm", "")
+        if not c_norm:
+            continue
+        if c_norm == nome_norm or (user_norm and c_norm == user_norm):
+            return v
+        if nome_norm and (nome_norm in c_norm or c_norm in nome_norm):
+            return v
+
+    return None
+
+
 def verificar_lancamento_duplicado(df_lancamentos, rv_codigo, placa, condutor, data_ini_br, km_ini):
     if df_lancamentos.empty:
         return False, ""
@@ -806,6 +940,32 @@ def gravar_viagem_supabase(payload):
                 data_ini_sql = payload.get("data_inicial_sql")
                 hora_ini_sql = payload.get("horario_inicial")
                 km_ini = float(payload.get("km_inicial") or 0)
+
+                # Trava no banco: impede abrir nova viagem se o condutor já tiver qualquer viagem em aberto
+                cur.execute("""
+                    SELECT id, placa, registro_de_viagem
+                    FROM controle_uso
+                    WHERE LOWER(TRIM(condutor)) = LOWER(TRIM(%s))
+                      AND (data_final IS NULL OR km_final IS NULL OR km_final <= 0)
+                    LIMIT 1
+                """, (condutor,))
+                aberta_cond = cur.fetchone()
+                if aberta_cond:
+                    conn.rollback()
+                    return False, f"Você já possui a viagem {aberta_cond.get('registro_de_viagem') or aberta_cond.get('id')} em aberto no veículo {aberta_cond.get('placa')}."
+
+                # Trava no banco: impede abrir viagem se a placa já estiver em trânsito
+                cur.execute("""
+                    SELECT id, condutor, registro_de_viagem
+                    FROM controle_uso
+                    WHERE UPPER(TRIM(placa)) = %s
+                      AND (data_final IS NULL OR km_final IS NULL OR km_final <= 0)
+                    LIMIT 1
+                """, (placa,))
+                aberta_placa = cur.fetchone()
+                if aberta_placa:
+                    conn.rollback()
+                    return False, f"O veículo {placa} já está em viagem aberta com {aberta_placa.get('condutor')}."
 
                 cur.execute("""
                     SELECT 1 FROM controle_uso
@@ -977,43 +1137,8 @@ def main():
     acesso_local = st.session_state.get("acesso_local", "Geral")
 
     df_lanc = carregar_lancamentos_existentes()
-
-    viagens_abertas_por_condutor = {}
-    veiculos_em_uso = {}
-
-    if not df_lanc.empty:
-        for _, row in df_lanc.iterrows():
-            data_fim = row.get("data_final")
-            km_fim = row.get("km_final")
-            cond_row = str(row.get("condutor") or "").strip()
-            placa_row = str(row.get("placa") or "").strip()
-            rv_row = str(row.get("registro_de_viagem") or "").strip()
-
-            km_fim_num = float(km_fim) if (km_fim is not None and not eh_vazio_ou_nan(km_fim)) else 0.0
-            viagem_aberta = eh_vazio_ou_nan(data_fim) or km_fim_num <= 0
-
-            if viagem_aberta:
-                info_aberta = {
-                    "id": row.get("id"),
-                    "rv": rv_row or f"ID-{row.get('id')}",
-                    "condutor": cond_row,
-                    "placa": placa_row,
-                    "veiculo": str(row.get("veiculo") or "").strip(),
-                    "data_inicial": str(row.get("data_inicial_br") or "").strip(),
-                    "horario_inicial": str(row.get("hora_inicial_str") or "").strip(),
-                    "km_inicial": str(extrair_inteiro_km(row.get("km_inicial"))),
-                    "destino": str(row.get("destino") or "").strip()
-                }
-
-                placa_k = limpar_placa(placa_row)
-                if placa_k:
-                    veiculos_em_uso[placa_k] = info_aberta
-
-                if cond_row:
-                    viagens_abertas_por_condutor[normalizar_texto(cond_row)] = info_aberta
-
-    condutor_chave = normalizar_texto(nome_condutor)
-    viagem_pendente_condutor = viagens_abertas_por_condutor.get(condutor_chave, None)
+    lista_abertas, veiculos_em_uso = mapear_viagens_abertas(df_lanc)
+    viagem_pendente_condutor = encontrar_viagem_aberta_do_condutor(lista_abertas, nome_condutor, usuario_atual)
 
     # ---------------------------------------------------------------------------------
     # MENU DO CONDUTOR
@@ -1024,7 +1149,7 @@ def main():
             st.write(f"👤 **Condutor:** {nome_condutor}")
             st.caption(f"📍 **Base:** {acesso_local}")
             if viagem_pendente_condutor:
-                st.warning(f"⚠️ Viagem em aberto no veículo: **{viagem_pendente_condutor['placa']}**")
+                st.warning(f"⚠️ Viagem em aberto no veículo: **{viagem_pendente_condutor['placa']}** ({viagem_pendente_condutor['rv']})")
         with col_m2:
             if st.button("🔄 Atualizar Dados", use_container_width=True, key="btn_menu_refresh"):
                 st.cache_data.clear()
@@ -1040,13 +1165,13 @@ def main():
     ano_atual = agora.strftime("%Y")
 
     # =========================================================================
-    # CENÁRIO 1: VIAGEM ABERTA (FINALIZAR)
+    # CENÁRIO 1: VIAGEM ABERTA (BLOQUEIA NOVA ABERTURA E EXIBE FINALIZAÇÃO)
     # =========================================================================
     if viagem_pendente_condutor is not None:
         dados_ativos = viagem_pendente_condutor
         km_inicial_val = extrair_inteiro_km(dados_ativos.get("km_inicial"))
 
-        st.warning("⚠️ **Você possui uma viagem em andamento!** Finalize o retorno para liberar novos lançamentos.")
+        st.warning("⚠️ **Você possui uma viagem em andamento!** Não é permitido abrir uma nova viagem até finalizar o retorno abaixo.")
         st.markdown(f"""
             <div class="card-active-trip">
                 <b>🎫 Registro de Viagem:</b> {dados_ativos.get('rv')}<br>
@@ -1136,7 +1261,7 @@ def main():
                 st.error(f"❌ {msg}")
 
     # =========================================================================
-    # CENÁRIO 2: INÍCIO DE NOVA VIAGEM
+    # CENÁRIO 2: INÍCIO DE NOVA VIAGEM (SOMENTE SE NÃO HOUVER VIAGEM EM ABERTO)
     # =========================================================================
     else:
         df_veiculos_todos = carregar_veiculos()
@@ -1215,6 +1340,23 @@ def main():
                 btn_start_inicial = st.form_submit_button("🚀 Iniciar Viagem (Start Inicial)", use_container_width=True)
 
             if btn_start_inicial:
+                # Revalida em tempo real antes de gravar se surgiu viagem aberta
+                df_lanc_tempo_real = carregar_lancamentos_existentes()
+                abertas_agora, veiculos_agora = mapear_viagens_abertas(df_lanc_tempo_real)
+                pendente_agora = encontrar_viagem_aberta_do_condutor(abertas_agora, nome_condutor, usuario_atual)
+
+                if pendente_agora is not None:
+                    st.error(f"🚫 **Abertura Bloqueada:** Você já possui a viagem **{pendente_agora['rv']}** em aberto no veículo **{pendente_agora['placa']}**.")
+                    time.sleep(1.5)
+                    st.rerun()
+                    return
+
+                if placa_limpa in veiculos_agora:
+                    st.error(f"🚫 **Veículo Indisponível:** A placa **{placa}** acabou de ser iniciada em outra viagem.")
+                    time.sleep(1.5)
+                    st.rerun()
+                    return
+
                 if km_ini is None:
                     st.error("⚠️ Por favor, digite o Km Inicial do veículo.")
                     return
@@ -1227,7 +1369,6 @@ def main():
                     st.error("⚠️ Por favor, informe o Destino da viagem.")
                     return
 
-                df_lanc_tempo_real = carregar_lancamentos_existentes()
                 duplicado, motivo_duplicado = verificar_lancamento_duplicado(
                     df_lanc_tempo_real,
                     rv_codigo=codigo_rv_previsto,
