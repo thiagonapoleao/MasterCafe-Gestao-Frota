@@ -5,12 +5,12 @@
   <meta charset="UTF-8">
   <meta http-equiv="Content-Type" content="text/html; charset=UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>Dashboard Executivo - Gestão de Frotas</title>
+  <title>dashbord_frota - Gestão de Frotas</title>
   <script src="https://cdn.tailwindcss.com"></script>
   <script src="https://unpkg.com/lucide@latest"></script>
   <script>
     // =========================================================================
-    // PONTE BIDIRECIONAL STREAMLIT
+    // PONTE BIDIRECIONAL STREAMLIT (dashbord_frota)
     // =========================================================================
     window.__stPendingRequests = {};
     window.__stInitialDataLoaded = false;
@@ -69,7 +69,7 @@
     window.addEventListener("message", function(event) {
       if (!event.data) return;
 
-      if (event.data.type === "frotas_sync_reply" && event.data.request_id) {
+      if (event.data.type === "dashbord_frota_sync_reply" && event.data.request_id) {
         const reqId = event.data.request_id;
         if (window.__stPendingRequests[reqId]) {
           const resolver = window.__stPendingRequests[reqId];
@@ -91,7 +91,7 @@
         }
       }
 
-      if (!window.__stInitialDataLoaded && args.dados_frotas_b64) {
+      if (!window.__stInitialDataLoaded && args.dados_dashbord_frota_b64) {
         window.__stInitialDataLoaded = true;
         if (typeof window.__inicializarAppComDadosStreamlit === "function") {
           window.__inicializarAppComDadosStreamlit(args);
@@ -339,7 +339,7 @@
         </div>
         <div>
           <h2 class="text-xl font-black text-slate-900">Acesso ao Sistema</h2>
-          <p class="text-xs text-slate-500 mt-0.5">Painel Executivo — Gestão de Frotas</p>
+          <p class="text-xs text-slate-500 mt-0.5">dashbord_frota — Gestão de Frotas</p>
         </div>
       </div>
 
@@ -389,7 +389,7 @@
             <h1 class="text-lg font-bold tracking-tight text-slate-900 leading-tight">
               Gestão de Frotas
             </h1>
-            <p class="text-[11px] text-slate-500">Controle de Uso, Abastecimentos & Manutenção · <span id="headerTotalRegistros">0</span> viagens</p>
+            <p class="text-[11px] text-slate-500">dashbord_frota · Controle de Uso, Abastecimentos & Manutenção · <span id="headerTotalRegistros">0</span> viagens</p>
           </div>
         </div>
 
@@ -1054,7 +1054,7 @@
       return JSON.parse(jsonUtf8);
     }
 
-    let dadosFrotas = {};
+    let dadosDashbordFrota = {};
     let listaViagensFrotas = [];
     let listaVeiculosFrota = [];
     let listaLocaisPernoite = [];
@@ -1067,9 +1067,9 @@
     let nivelAcessoLogado = "";
 
     try {
-      operadorLogado = sessionStorage.getItem('frotas_operador_conectado') || "";
-      loginUsuarioConectado = sessionStorage.getItem('frotas_usuario_login') || "";
-      nivelAcessoLogado = sessionStorage.getItem('frotas_nivel_acesso') || "";
+      operadorLogado = sessionStorage.getItem('dashbord_frota_operador') || "";
+      loginUsuarioConectado = sessionStorage.getItem('dashbord_frota_login') || "";
+      nivelAcessoLogado = sessionStorage.getItem('dashbord_frota_acesso') || "";
     } catch (e) { }
 
     function obterDataHojeIsoLocal() {
@@ -1148,7 +1148,7 @@
       if (!dl) return;
 
       const nomes = [...new Set(
-        (dadosFrotas.usuarios || [])
+        (dadosDashbordFrota.usuarios || [])
           .map(u => String(u.nome || u.Nome || '').trim())
           .filter(Boolean)
       )].sort((a, b) => a.localeCompare(b, 'pt-BR'));
@@ -1218,7 +1218,7 @@
 
         let abaDesejada = 'dashboardFrotas';
         try {
-          abaDesejada = sessionStorage.getItem('aba_ativa_frotas') || 'dashboardFrotas';
+          abaDesejada = sessionStorage.getItem('dashbord_frota_aba') || 'dashboardFrotas';
         } catch (e) { }
 
         const isGeral = String(nivelAcessoLogado || '').trim().toLowerCase() === 'geral';
@@ -1271,10 +1271,10 @@
           nivelAcessoLogado = String(userValido.acesso || 'Geral');
 
           try {
-            sessionStorage.setItem('frotas_operador_conectado', operadorLogado);
-            sessionStorage.setItem('frotas_usuario_login', loginUsuarioConectado);
-            sessionStorage.setItem('frotas_nivel_acesso', nivelAcessoLogado);
-            sessionStorage.setItem('aba_ativa_frotas', 'dashboardFrotas');
+            sessionStorage.setItem('dashbord_frota_operador', operadorLogado);
+            sessionStorage.setItem('dashbord_frota_login', loginUsuarioConectado);
+            sessionStorage.setItem('dashbord_frota_acesso', nivelAcessoLogado);
+            sessionStorage.setItem('dashbord_frota_aba', 'dashboardFrotas');
           } catch (storageErr) { }
 
           verificarEstadoAutenticacao();
@@ -1296,10 +1296,10 @@
       loginUsuarioConectado = "";
       nivelAcessoLogado = "";
       try {
-        sessionStorage.removeItem('frotas_operador_conectado');
-        sessionStorage.removeItem('frotas_usuario_login');
-        sessionStorage.removeItem('frotas_nivel_acesso');
-        sessionStorage.removeItem('aba_ativa_frotas');
+        sessionStorage.removeItem('dashbord_frota_operador');
+        sessionStorage.removeItem('dashbord_frota_login');
+        sessionStorage.removeItem('dashbord_frota_acesso');
+        sessionStorage.removeItem('dashbord_frota_aba');
       } catch (e) { }
       document.getElementById('globalLoginForm').reset();
       verificarEstadoAutenticacao();
@@ -1313,7 +1313,7 @@
         switchPage('dashboardFrotas');
         return;
       }
-      try { sessionStorage.setItem('aba_ativa_frotas', page); } catch (e) { }
+      try { sessionStorage.setItem('dashbord_frota_aba', page); } catch (e) { }
 
       const pages = {
         dashboardFrotas: document.getElementById('pageDashboardFrotas'),
@@ -1870,7 +1870,7 @@
 
         if (Array.isArray(data.postos)) {
           listaPostosAbastecimento = data.postos;
-          dadosFrotas.postos = data.postos;
+          dadosDashbordFrota.postos = data.postos;
         } else {
           listaPostosAbastecimento.push({ id: data.id || Date.now(), nome, cidade, observacao });
         }
@@ -1901,7 +1901,7 @@
         }
 
         listaPostosAbastecimento = listaPostosAbastecimento.filter(x => Number(x.id) !== Number(id));
-        dadosFrotas.postos = listaPostosAbastecimento;
+        dadosDashbordFrota.postos = listaPostosAbastecimento;
         popularDatalistPostosAbastecimento();
         renderizarTabelaPostosModal();
       } catch (err) {
@@ -2006,7 +2006,7 @@
 
         if (Array.isArray(data.combustivel)) {
           listaCombustivel = data.combustivel;
-          dadosFrotas.combustivel = data.combustivel;
+          dadosDashbordFrota.combustivel = data.combustivel;
         } else if (isEdicao) {
           const idx = listaCombustivel.findIndex(x => Number(x.id) === Number(idRaw));
           if (idx !== -1) listaCombustivel[idx] = { ...listaCombustivel[idx], ...payload };
@@ -2039,7 +2039,7 @@
         }
 
         listaCombustivel = listaCombustivel.filter(x => Number(x.id) !== Number(id));
-        dadosFrotas.combustivel = listaCombustivel;
+        dadosDashbordFrota.combustivel = listaCombustivel;
         limparFormularioCombustivel();
         renderizarTabelaCombustivel();
       } catch (err) {
@@ -2194,7 +2194,7 @@
 
         if (Array.isArray(data.manutencoes)) {
           listaManutencoes = data.manutencoes;
-          dadosFrotas.manutencoes = data.manutencoes;
+          dadosDashbordFrota.manutencoes = data.manutencoes;
         } else if (isEdicao) {
           const idx = listaManutencoes.findIndex(x => Number(x.id) === Number(idRaw));
           if (idx !== -1) listaManutencoes[idx] = { ...listaManutencoes[idx], ...payload };
@@ -2227,7 +2227,7 @@
         }
 
         listaManutencoes = listaManutencoes.filter(x => Number(x.id) !== Number(id));
-        dadosFrotas.manutencoes = listaManutencoes;
+        dadosDashbordFrota.manutencoes = listaManutencoes;
         limparFormularioManutencao();
         renderizarTabelaManutencao();
       } catch (err) {
@@ -2289,7 +2289,7 @@
     }
 
     // =========================================================================
-    // INÍCIO: Sincronização em Tempo Real
+    // INÍCIO: Sincronização em Tempo Real (dashbord_frota)
     // =========================================================================
     let syncEmAndamento = false;
     let assinaturaDadosAtual = '';
@@ -2313,7 +2313,7 @@
 
         if (forcarRender || novaAssinatura !== assinaturaDadosAtual) {
           assinaturaDadosAtual = novaAssinatura;
-          dadosFrotas.viagens = novasViagens;
+          dadosDashbordFrota.viagens = novasViagens;
           listaViagensFrotas = novasViagens;
 
           if (Array.isArray(resultado.frota)) {
@@ -2322,19 +2322,19 @@
           }
           if (Array.isArray(resultado.combustivel)) {
             listaCombustivel = resultado.combustivel;
-            dadosFrotas.combustivel = resultado.combustivel;
+            dadosDashbordFrota.combustivel = resultado.combustivel;
           }
           if (Array.isArray(resultado.postos)) {
             listaPostosAbastecimento = resultado.postos;
-            dadosFrotas.postos = resultado.postos;
+            dadosDashbordFrota.postos = resultado.postos;
             popularDatalistPostosAbastecimento();
           }
           if (Array.isArray(resultado.manutencoes)) {
             listaManutencoes = resultado.manutencoes;
-            dadosFrotas.manutencoes = resultado.manutencoes;
+            dadosDashbordFrota.manutencoes = resultado.manutencoes;
           }
           if (Array.isArray(resultado.usuarios)) {
-            dadosFrotas.usuarios = resultado.usuarios;
+            dadosDashbordFrota.usuarios = resultado.usuarios;
             popularDatalistMotoristasUsuarios();
           }
           if (Array.isArray(resultado.locais_pernoite)) {
@@ -2357,10 +2357,10 @@
       await sincronizarDadosSilencioso(true);
     }
 
-    if (window.__timerSyncFrotasPrincipal) {
-      clearInterval(window.__timerSyncFrotasPrincipal);
+    if (window.__timerSyncDashbordFrota) {
+      clearInterval(window.__timerSyncDashbordFrota);
     }
-    window.__timerSyncFrotasPrincipal = setInterval(() => {
+    window.__timerSyncDashbordFrota = setInterval(() => {
       if (document.visibilityState === 'visible' && operadorLogado) {
         sincronizarDadosSilencioso(false);
       }
@@ -2467,7 +2467,7 @@
       const contador = document.getElementById('contadorUsuarios');
       if (!tbody) return;
 
-      const lista = Array.isArray(dadosFrotas.usuarios) ? dadosFrotas.usuarios : [];
+      const lista = Array.isArray(dadosDashbordFrota.usuarios) ? dadosDashbordFrota.usuarios : [];
       if (contador) contador.textContent = `${lista.length} usuário(s)`;
 
       if (lista.length === 0) {
@@ -2507,7 +2507,7 @@
     }
 
     function prepararEdicaoUsuario(idx) {
-      const u = (dadosFrotas.usuarios || [])[idx];
+      const u = (dadosDashbordFrota.usuarios || [])[idx];
       if (!u) return;
 
       document.getElementById('usrEditId').value = u.id || '';
@@ -2569,14 +2569,14 @@
         }
 
         if (Array.isArray(data.usuarios)) {
-          dadosFrotas.usuarios = data.usuarios;
+          dadosDashbordFrota.usuarios = data.usuarios;
         } else if (isEdicao) {
-          const idx = dadosFrotas.usuarios.findIndex(x => (id && String(x.id) === String(id)) || (x.usuario || '').toLowerCase() === usuarioOriginal);
+          const idx = dadosDashbordFrota.usuarios.findIndex(x => (id && String(x.id) === String(id)) || (x.usuario || '').toLowerCase() === usuarioOriginal);
           if (idx !== -1) {
-            dadosFrotas.usuarios[idx] = { ...dadosFrotas.usuarios[idx], nome, usuario, senha, acesso };
+            dadosDashbordFrota.usuarios[idx] = { ...dadosDashbordFrota.usuarios[idx], nome, usuario, senha, acesso };
           }
         } else {
-          dadosFrotas.usuarios.push({ nome, usuario, senha, acesso });
+          dadosDashbordFrota.usuarios.push({ nome, usuario, senha, acesso });
         }
 
         popularDatalistMotoristasUsuarios();
@@ -2589,7 +2589,7 @@
     }
 
     async function excluirUsuarioSistema(idx) {
-      const u = (dadosFrotas.usuarios || [])[idx];
+      const u = (dadosDashbordFrota.usuarios || [])[idx];
       if (!u) return;
 
       if ((u.usuario || '').toLowerCase() === (loginUsuarioConectado || '').toLowerCase()) {
@@ -2617,7 +2617,7 @@
           throw new Error(data.detail || data.message || 'Falha ao excluir usuário.');
         }
 
-        dadosFrotas.usuarios.splice(idx, 1);
+        dadosDashbordFrota.usuarios.splice(idx, 1);
         popularDatalistMotoristasUsuarios();
         limparFormularioUsuario();
         renderizarTabelaUsuarios();
@@ -2646,13 +2646,13 @@
           if (headerFb) { headerFb.classList.add('hidden'); }
         }
 
-        dadosFrotas = args.dados_frotas_b64 ? decodificarBase64Utf8(args.dados_frotas_b64) : {};
-        listaViagensFrotas = Array.isArray(dadosFrotas.viagens) ? dadosFrotas.viagens : [];
-        listaVeiculosFrota = Array.isArray(dadosFrotas.frota) ? dadosFrotas.frota : [];
-        listaLocaisPernoite = Array.isArray(dadosFrotas.locais_pernoite) ? dadosFrotas.locais_pernoite : [];
-        listaCombustivel = Array.isArray(dadosFrotas.combustivel) ? dadosFrotas.combustivel : [];
-        listaPostosAbastecimento = Array.isArray(dadosFrotas.postos) ? dadosFrotas.postos : [];
-        listaManutencoes = Array.isArray(dadosFrotas.manutencoes) ? dadosFrotas.manutencoes : [];
+        dadosDashbordFrota = args.dados_dashbord_frota_b64 ? decodificarBase64Utf8(args.dados_dashbord_frota_b64) : {};
+        listaViagensFrotas = Array.isArray(dadosDashbordFrota.viagens) ? dadosDashbordFrota.viagens : [];
+        listaVeiculosFrota = Array.isArray(dadosDashbordFrota.frota) ? dadosDashbordFrota.frota : [];
+        listaLocaisPernoite = Array.isArray(dadosDashbordFrota.locais_pernoite) ? dadosDashbordFrota.locais_pernoite : [];
+        listaCombustivel = Array.isArray(dadosDashbordFrota.combustivel) ? dadosDashbordFrota.combustivel : [];
+        listaPostosAbastecimento = Array.isArray(dadosDashbordFrota.postos) ? dadosDashbordFrota.postos : [];
+        listaManutencoes = Array.isArray(dadosDashbordFrota.manutencoes) ? dadosDashbordFrota.manutencoes : [];
         assinaturaDadosAtual = JSON.stringify(listaViagensFrotas) + JSON.stringify(listaCombustivel) + JSON.stringify(listaManutencoes);
 
         const inputDataDia = document.getElementById('filterDataCarrosDia');
