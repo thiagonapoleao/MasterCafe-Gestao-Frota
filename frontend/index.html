@@ -20,7 +20,7 @@
     }
 
     function setStreamlitFrameHeight() {
-      const h = Math.max(document.documentElement.scrollHeight, document.body.scrollHeight, 900);
+      const h = Math.max(document.documentElement.scrollHeight, document.body.scrollHeight, 850);
       sendStreamlitMessage("streamlit:setFrameHeight", { height: h });
     }
 
@@ -121,18 +121,18 @@
     .kpi-card {
       background-color: #ffffff;
       border: 1px solid #e2e8f0;
-      transition: transform 0.2s ease, box-shadow 0.2s ease;
+      transition: transform 0.15s ease, box-shadow 0.15s ease;
     }
 
     .kpi-card:hover {
-      transform: translateY(-2px);
+      transform: translateY(-1px);
       box-shadow: 0 4px 6px -1px rgba(0, 0, 0, 0.05);
     }
 
     .nav-btn.active {
       background-color: #0284c7;
       color: #ffffff;
-      box-shadow: 0 4px 6px -1px rgba(2, 132, 199, 0.25);
+      box-shadow: 0 2px 4px rgba(2, 132, 199, 0.25);
     }
 
     .nav-btn.inactive {
@@ -145,113 +145,113 @@
 
 <body class="bg-slate-100 min-h-screen">
 
-  <!-- MODAL DE EDIÇÃO / FECHAMENTO DE VIAGEM -->
+  <!-- MODAL DE EDIÇÃO / FECHAMENTO DE VIAGEM (POSICIONADO NO TOPO DA PÁGINA) -->
   <div id="modalEditarViagem"
-    class="hidden fixed inset-0 z-50 bg-slate-900/60 backdrop-blur-sm flex items-center justify-center p-4 overflow-y-auto">
-    <div class="bg-white rounded-3xl p-6 sm:p-8 max-w-2xl w-full shadow-2xl border border-slate-200 space-y-5 my-8">
-      <div class="flex items-center justify-between pb-3 border-b border-slate-100">
-        <div class="flex items-center gap-3">
-          <div class="p-2.5 rounded-xl bg-sky-600 text-white shadow-md shadow-sky-600/20">
-            <i data-lucide="edit-3" class="w-5 h-5"></i>
+    class="hidden fixed inset-0 z-50 bg-slate-900/60 backdrop-blur-sm flex items-start justify-center pt-4 sm:pt-6 px-4 pb-8 overflow-y-auto">
+    <div class="bg-white rounded-2xl p-5 sm:p-6 max-w-2xl w-full shadow-2xl border border-slate-200 space-y-4">
+      <div class="flex items-center justify-between pb-2.5 border-b border-slate-100">
+        <div class="flex items-center gap-2.5">
+          <div class="p-2 rounded-xl bg-sky-600 text-white shadow-sm">
+            <i data-lucide="edit-3" class="w-4 h-4"></i>
           </div>
           <div>
-            <h3 class="text-base font-extrabold text-slate-900">Editar / Fechar Viagem</h3>
-            <p class="text-xs text-slate-500">Atualize os dados ou informe o retorno para encerrar a rota</p>
+            <h3 class="text-sm font-extrabold text-slate-900">Editar / Fechar Viagem</h3>
+            <p class="text-[11px] text-slate-500">Atualize os dados ou informe o retorno para encerrar a rota</p>
           </div>
         </div>
         <button type="button" onclick="fecharModalEditarViagem()"
-          class="p-2 rounded-xl text-slate-400 hover:text-slate-700 hover:bg-slate-100 transition cursor-pointer">
-          <i data-lucide="x" class="w-5 h-5"></i>
+          class="p-1.5 rounded-xl text-slate-400 hover:text-slate-700 hover:bg-slate-100 transition cursor-pointer">
+          <i data-lucide="x" class="w-4 h-4"></i>
         </button>
       </div>
 
-      <form id="formEditarViagem" onsubmit="salvarEdicaoViagem(event)" class="space-y-4">
+      <form id="formEditarViagem" onsubmit="salvarEdicaoViagem(event)" class="space-y-3">
         <input type="hidden" id="editViagemId">
 
-        <div class="grid grid-cols-1 sm:grid-cols-3 gap-3 bg-slate-50 p-4 rounded-2xl border border-slate-200">
+        <div class="grid grid-cols-1 sm:grid-cols-3 gap-2.5 bg-slate-50 p-3 rounded-xl border border-slate-200">
           <div>
-            <label class="block text-[11px] font-bold text-slate-600 mb-1">Placa *</label>
+            <label class="block text-[10px] font-bold text-slate-600 mb-0.5">Placa *</label>
             <input type="text" id="editViagemPlaca" required
-              class="w-full text-xs font-mono font-bold uppercase rounded-xl border border-slate-300 bg-white px-3 py-2 text-slate-800">
+              class="w-full text-xs font-mono font-bold uppercase rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-slate-800">
           </div>
           <div>
-            <label class="block text-[11px] font-bold text-slate-600 mb-1">Veículo *</label>
+            <label class="block text-[10px] font-bold text-slate-600 mb-0.5">Veículo *</label>
             <input type="text" id="editViagemVeiculo" required
-              class="w-full text-xs font-semibold rounded-xl border border-slate-300 bg-white px-3 py-2 text-slate-800">
+              class="w-full text-xs font-semibold rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-slate-800">
           </div>
           <div>
-            <label class="block text-[11px] font-bold text-slate-600 mb-1">Registro de Viagem</label>
+            <label class="block text-[10px] font-bold text-slate-600 mb-0.5">Registro de Viagem</label>
             <input type="text" id="editViagemRegistro"
-              class="w-full text-xs font-mono rounded-xl border border-slate-300 bg-white px-3 py-2 text-slate-700">
+              class="w-full text-xs font-mono rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-slate-700">
           </div>
 
           <div class="sm:col-span-2">
-            <label class="block text-[11px] font-bold text-slate-600 mb-1">Condutor *</label>
+            <label class="block text-[10px] font-bold text-slate-600 mb-0.5">Condutor *</label>
             <input type="text" id="editViagemCondutor" required
-              class="w-full text-xs font-semibold rounded-xl border border-slate-300 bg-white px-3 py-2 text-slate-800">
+              class="w-full text-xs font-semibold rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-slate-800">
           </div>
           <div>
-            <label class="block text-[11px] font-bold text-slate-600 mb-1">Destino *</label>
+            <label class="block text-[10px] font-bold text-slate-600 mb-0.5">Destino *</label>
             <input type="text" id="editViagemDestino" required
-              class="w-full text-xs rounded-xl border border-slate-300 bg-white px-3 py-2 text-slate-800">
+              class="w-full text-xs rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-slate-800">
           </div>
         </div>
 
-        <div class="grid grid-cols-1 sm:grid-cols-3 gap-3 bg-sky-50/70 p-4 rounded-2xl border border-sky-200">
+        <div class="grid grid-cols-1 sm:grid-cols-3 gap-2.5 bg-sky-50/70 p-3 rounded-xl border border-sky-200">
           <div>
-            <label class="block text-[11px] font-bold text-sky-900 mb-1">Data Inicial *</label>
+            <label class="block text-[10px] font-bold text-sky-900 mb-0.5">Data Inicial *</label>
             <input type="date" id="editViagemDataIni" required onchange="recalcularMetricasViagemModal()"
-              class="w-full text-xs rounded-xl border border-sky-300 bg-white px-3 py-2 text-slate-800">
+              class="w-full text-xs rounded-lg border border-sky-300 bg-white px-2.5 py-1.5 text-slate-800">
           </div>
           <div>
-            <label class="block text-[11px] font-bold text-sky-900 mb-1">Hora Inicial *</label>
+            <label class="block text-[10px] font-bold text-sky-900 mb-0.5">Hora Inicial *</label>
             <input type="time" id="editViagemHoraIni" required onchange="recalcularMetricasViagemModal()"
-              class="w-full text-xs rounded-xl border border-sky-300 bg-white px-3 py-2 text-slate-800">
+              class="w-full text-xs rounded-lg border border-sky-300 bg-white px-2.5 py-1.5 text-slate-800">
           </div>
           <div>
-            <label class="block text-[11px] font-bold text-sky-900 mb-1">Km Inicial *</label>
+            <label class="block text-[10px] font-bold text-sky-900 mb-0.5">Km Inicial *</label>
             <input type="number" step="0.1" id="editViagemKmIni" required oninput="recalcularMetricasViagemModal()"
-              class="w-full text-xs font-bold rounded-xl border border-sky-300 bg-white px-3 py-2 text-slate-800">
+              class="w-full text-xs font-bold rounded-lg border border-sky-300 bg-white px-2.5 py-1.5 text-slate-800">
           </div>
         </div>
 
-        <div class="grid grid-cols-1 sm:grid-cols-3 gap-3 bg-emerald-50/70 p-4 rounded-2xl border border-emerald-200">
+        <div class="grid grid-cols-1 sm:grid-cols-3 gap-2.5 bg-emerald-50/70 p-3 rounded-xl border border-emerald-200">
           <div>
-            <label class="block text-[11px] font-bold text-emerald-900 mb-1">Data Final (Fechamento)</label>
+            <label class="block text-[10px] font-bold text-emerald-900 mb-0.5">Data Final (Fechamento)</label>
             <input type="date" id="editViagemDataFim" onchange="recalcularMetricasViagemModal()"
-              class="w-full text-xs rounded-xl border border-emerald-300 bg-white px-3 py-2 text-slate-800">
+              class="w-full text-xs rounded-lg border border-emerald-300 bg-white px-2.5 py-1.5 text-slate-800">
           </div>
           <div>
-            <label class="block text-[11px] font-bold text-emerald-900 mb-1">Hora Final (Fechamento)</label>
+            <label class="block text-[10px] font-bold text-emerald-900 mb-0.5">Hora Final (Fechamento)</label>
             <input type="time" id="editViagemHoraFim" onchange="recalcularMetricasViagemModal()"
-              class="w-full text-xs rounded-xl border border-emerald-300 bg-white px-3 py-2 text-slate-800">
+              class="w-full text-xs rounded-lg border border-emerald-300 bg-white px-2.5 py-1.5 text-slate-800">
           </div>
           <div>
-            <label class="block text-[11px] font-bold text-emerald-900 mb-1">Km Final (Fechamento)</label>
+            <label class="block text-[10px] font-bold text-emerald-900 mb-0.5">Km Final (Fechamento)</label>
             <input type="number" step="0.1" id="editViagemKmFim" placeholder="Informe p/ concluir"
               oninput="recalcularMetricasViagemModal()"
-              class="w-full text-xs font-bold rounded-xl border border-emerald-300 bg-white px-3 py-2 text-emerald-900">
+              class="w-full text-xs font-bold rounded-lg border border-emerald-300 bg-white px-2.5 py-1.5 text-emerald-900">
           </div>
 
           <div class="sm:col-span-2">
-            <label class="block text-[11px] font-bold text-slate-600 mb-1">KM Percorrido (Calculado)</label>
+            <label class="block text-[10px] font-bold text-slate-600 mb-0.5">KM Percorrido (Calculado)</label>
             <input type="text" id="editViagemKmPercorrido" readonly
-              class="w-full text-xs font-mono font-bold rounded-xl border border-slate-300 bg-slate-100 px-3 py-2 text-slate-700">
+              class="w-full text-xs font-mono font-bold rounded-lg border border-slate-300 bg-slate-100 px-2.5 py-1.5 text-slate-700">
           </div>
           <div>
-            <label class="block text-[11px] font-bold text-slate-600 mb-1">Tempo de Uso (Calculado)</label>
+            <label class="block text-[10px] font-bold text-slate-600 mb-0.5">Tempo de Uso (Calculado)</label>
             <input type="text" id="editViagemTempoUso" readonly
-              class="w-full text-xs font-mono font-bold rounded-xl border border-slate-300 bg-slate-100 px-3 py-2 text-slate-700">
+              class="w-full text-xs font-mono font-bold rounded-lg border border-slate-300 bg-slate-100 px-2.5 py-1.5 text-slate-700">
           </div>
         </div>
 
-        <div class="flex items-center justify-end gap-3 pt-3 border-t border-slate-100">
+        <div class="flex items-center justify-end gap-2.5 pt-2 border-t border-slate-100">
           <button type="button" onclick="fecharModalEditarViagem()"
-            class="px-4 py-2 rounded-xl border border-slate-300 bg-white text-xs font-semibold text-slate-600 hover:bg-slate-50 transition cursor-pointer">
+            class="px-3.5 py-1.5 rounded-xl border border-slate-300 bg-white text-xs font-semibold text-slate-600 hover:bg-slate-50 transition cursor-pointer">
             Cancelar
           </button>
           <button type="submit" id="btnSalvarEdicaoViagem"
-            class="flex items-center gap-2 px-5 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold shadow-lg shadow-emerald-600/20 transition cursor-pointer">
+            class="flex items-center gap-1.5 px-4 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold shadow-sm transition cursor-pointer">
             <i data-lucide="check-circle" class="w-4 h-4"></i>
             Salvar / Fechar Viagem
           </button>
@@ -260,18 +260,18 @@
     </div>
   </div>
 
-  <!-- TELA INICIAL DE LOGIN -->
+  <!-- TELA INICIAL DE LOGIN (TABELA usuario_frota) -->
   <div id="systemLoginScreen" class="w-full flex justify-center pt-8 sm:pt-12 px-4 pb-12">
-    <div class="max-w-md w-full bg-white p-8 sm:p-10 rounded-3xl border border-slate-200 shadow-2xl space-y-6">
-      <div class="text-center space-y-3">
+    <div class="max-w-md w-full bg-white p-7 sm:p-9 rounded-3xl border border-slate-200 shadow-2xl space-y-5">
+      <div class="text-center space-y-2.5">
         <div
           class="inline-flex items-center justify-center p-2 bg-white rounded-2xl border border-slate-200 shadow-sm mx-auto overflow-hidden"
-          style="height: 64px; min-width: 64px;">
-          <img id="loginLogoImg" alt="Logotipo" class="max-h-12 w-auto object-contain"
+          style="height: 60px; min-width: 60px;">
+          <img id="loginLogoImg" alt="Logotipo" class="max-h-11 w-auto object-contain"
             onload="this.classList.remove('hidden'); document.getElementById('loginFallbackIcon').classList.add('hidden');"
             onerror="this.classList.add('hidden'); document.getElementById('loginFallbackIcon').classList.remove('hidden');">
           <div id="loginFallbackIcon"
-            class="hidden w-12 h-12 bg-amber-700 text-white rounded-xl items-center justify-center font-black text-base">
+            class="hidden w-11 h-11 bg-amber-700 text-white rounded-xl items-center justify-center font-black text-base">
             🚚
           </div>
         </div>
@@ -281,7 +281,7 @@
         </div>
       </div>
 
-      <form id="globalLoginForm" accept-charset="UTF-8" onsubmit="realizarLoginGlobal(event)" class="space-y-4">
+      <form id="globalLoginForm" accept-charset="UTF-8" onsubmit="realizarLoginGlobal(event)" class="space-y-3.5">
         <div>
           <label class="block text-xs font-bold text-slate-700 mb-1">Usuário para Login *</label>
           <input type="text" id="globalLoginUser" placeholder="Digite seu usuário..." required
@@ -294,12 +294,12 @@
             class="w-full text-sm rounded-xl border border-slate-300 bg-slate-50 px-3.5 py-2.5 text-slate-800 focus:outline-none focus:ring-2 focus:ring-sky-500">
         </div>
         <div id="globalLoginErro"
-          class="hidden p-3 rounded-xl bg-rose-50 border border-rose-200 text-rose-700 text-xs font-semibold flex items-center gap-2">
-          <i data-lucide="alert-circle" class="w-4 h-4"></i>
-          <span>Usuário ou senha incorretos!</span>
+          class="hidden p-2.5 rounded-xl bg-rose-50 border border-rose-200 text-rose-700 text-xs font-semibold flex items-center gap-2">
+          <i data-lucide="alert-circle" class="w-4 h-4 shrink-0"></i>
+          <span id="globalLoginErroMsg">Usuário ou senha incorretos!</span>
         </div>
-        <button type="submit"
-          class="w-full py-3 px-4 rounded-xl bg-sky-600 hover:bg-sky-700 text-white font-bold text-xs shadow-lg shadow-sky-600/25 transition flex items-center justify-center gap-2 cursor-pointer">
+        <button type="submit" id="btnEntrarSistema"
+          class="w-full py-2.5 px-4 rounded-xl bg-sky-600 hover:bg-sky-700 text-white font-bold text-xs shadow-lg shadow-sky-600/25 transition flex items-center justify-center gap-2 cursor-pointer">
           <i data-lucide="log-in" class="w-4 h-4"></i>
           Entrar no Sistema
         </button>
@@ -309,187 +309,200 @@
 
   <!-- CONTAINER DO SISTEMA LOGADO -->
   <div id="systemAppContainer" class="hidden">
-    <header class="sticky top-0 z-40 bg-white/95 border-b border-slate-200 backdrop-blur-md px-6 py-3">
-      <div class="max-w-7xl mx-auto flex flex-col md:flex-row justify-between items-center gap-4">
-        <div class="flex items-center gap-4">
+    <header class="sticky top-0 z-40 bg-white/95 border-b border-slate-200 backdrop-blur-md px-4 sm:px-6 py-2.5">
+      <div class="max-w-7xl mx-auto flex flex-col lg:flex-row justify-between items-center gap-3">
+        <div class="flex items-center gap-3">
           <div
             class="flex items-center justify-center p-1 bg-white rounded-xl border border-slate-200 shadow-sm overflow-hidden"
-            style="height: 54px; min-width: 54px;">
-            <img id="headerLogoImg" alt="Logotipo" class="max-h-12 w-auto object-contain"
+            style="height: 46px; min-width: 46px;">
+            <img id="headerLogoImg" alt="Logotipo" class="max-h-10 w-auto object-contain"
               onload="this.classList.remove('hidden'); document.getElementById('headerFallbackIcon').classList.add('hidden');"
               onerror="this.classList.add('hidden'); document.getElementById('headerFallbackIcon').classList.remove('hidden');">
             <div id="headerFallbackIcon"
-              class="hidden w-10 h-10 bg-amber-700 text-white rounded-lg items-center justify-center font-black text-sm">
+              class="hidden w-9 h-9 bg-amber-700 text-white rounded-lg items-center justify-center font-black text-sm">
               🚚
             </div>
           </div>
           <div>
-            <h1 class="text-xl font-bold tracking-tight text-slate-900 flex items-center gap-2">
+            <h1 class="text-lg font-bold tracking-tight text-slate-900 leading-tight">
               Gestão de Frotas
             </h1>
-            <p class="text-xs text-slate-500">Controle de Uso, Rotas & Quilometragem · <span id="headerTotalRegistros">0</span> viagens</p>
+            <p class="text-[11px] text-slate-500">Controle de Uso, Rotas & Abastecimentos · <span id="headerTotalRegistros">0</span> viagens</p>
           </div>
         </div>
 
-        <div class="flex items-center gap-3 flex-wrap">
-          <div class="flex items-center gap-2 bg-slate-100 p-1.5 rounded-2xl border border-slate-200 flex-wrap">
+        <div class="flex items-center gap-2 flex-wrap justify-center">
+          <div class="flex items-center gap-1.5 bg-slate-100 p-1 rounded-2xl border border-slate-200 flex-wrap">
             <button id="navDashboardFrotas" type="button"
-              class="nav-btn active flex items-center gap-2 px-4 py-2 rounded-xl text-xs font-semibold transition cursor-pointer"
+              class="nav-btn active flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-semibold transition cursor-pointer"
               onclick="switchPage('dashboardFrotas')">
-              <i data-lucide="layout-dashboard" class="w-4 h-4"></i>
-              Dashboard Frotas
+              <i data-lucide="layout-dashboard" class="w-3.5 h-3.5"></i>
+              Dashboard
+            </button>
+            <button id="navPesquisaViagens" type="button"
+              class="nav-btn inactive flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-semibold transition cursor-pointer"
+              onclick="switchPage('pesquisaViagens')">
+              <i data-lucide="search" class="w-3.5 h-3.5"></i>
+              Pesquisar Viagens
+            </button>
+            <button id="navCombustivel" type="button"
+              class="nav-btn inactive flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-semibold transition cursor-pointer"
+              onclick="switchPage('combustivel')">
+              <i data-lucide="fuel" class="w-3.5 h-3.5"></i>
+              Combustível
             </button>
             <button id="navUsuarios" type="button"
-              class="hidden nav-btn inactive flex items-center gap-2 px-4 py-2 rounded-xl text-xs font-semibold transition cursor-pointer"
+              class="hidden nav-btn inactive flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-semibold transition cursor-pointer"
               onclick="switchPage('usuarios')">
-              <i data-lucide="user-cog" class="w-4 h-4"></i>
+              <i data-lucide="user-cog" class="w-3.5 h-3.5"></i>
               Usuários
             </button>
-            <button type="button" onclick="executarRefresh()" title="Clique para recarregar do banco SQL"
-              class="inline-flex items-center px-3 py-1.5 rounded-xl text-xs font-semibold bg-emerald-50 text-emerald-800 border border-emerald-300 hover:bg-emerald-100 cursor-pointer transition">
-              <span class="w-2 h-2 rounded-full bg-emerald-500 mr-2 animate-pulse"></span> Sincronizar 🔄
+            <button type="button" onclick="executarRefresh()" title="Recarregar do banco SQL"
+              class="inline-flex items-center px-2.5 py-1.5 rounded-xl text-xs font-semibold bg-emerald-50 text-emerald-800 border border-emerald-300 hover:bg-emerald-100 cursor-pointer transition">
+              <span class="w-2 h-2 rounded-full bg-emerald-500 mr-1.5 animate-pulse"></span> Sincronizar
             </button>
             <div
-              class="inline-flex items-center gap-2 px-3 py-1.5 rounded-xl text-xs font-semibold bg-emerald-50 text-emerald-800 border border-emerald-300">
-              <span class="w-2 h-2 rounded-full bg-emerald-500"></span>
+              class="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl text-xs font-semibold bg-emerald-50 text-emerald-800 border border-emerald-300">
               <span id="labelHeaderOperador" class="font-bold">Operador</span>
               <span id="badgeHeaderNivelAcesso"
-                class="text-[10px] font-bold bg-white/80 text-emerald-800 px-1.5 py-0.5 rounded-lg border border-emerald-200">Geral</span>
+                class="text-[10px] font-bold bg-white/80 text-emerald-800 px-1.5 py-0.5 rounded-md border border-emerald-200">Geral</span>
             </div>
             <button type="button" onclick="realizarLogoutGlobal()" title="Sair do Sistema"
-              class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-semibold bg-rose-50 text-rose-800 border border-rose-300 hover:bg-rose-100 cursor-pointer transition">
+              class="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-xl text-xs font-semibold bg-rose-50 text-rose-800 border border-rose-300 hover:bg-rose-100 cursor-pointer transition">
               <i data-lucide="log-out" class="w-3.5 h-3.5"></i> Sair
             </button>
           </div>
         </div>
       </div>
     </header>
-    <main class="max-w-7xl mx-auto px-3 sm:px-6 py-4 sm:py-5 space-y-6">
+    <main class="max-w-7xl mx-auto px-3 sm:px-6 py-3 sm:py-4 space-y-4">
 
-      <!-- PÁGINA 1: DASHBOARD GESTÃO DE FROTAS -->
-      <div id="pageDashboardFrotas" class="space-y-6">
+      <!-- ========================================================================= -->
+      <!-- PÁGINA 1: DASHBOARD GESTÃO DE FROTAS (COMPACTO)                           -->
+      <!-- ========================================================================= -->
+      <div id="pageDashboardFrotas" class="space-y-4">
 
         <!-- 5 CARDS KPIS PRINCIPAIS -->
-        <section class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-4">
-          <div class="kpi-card p-4 rounded-2xl shadow-sm flex flex-col justify-between">
+        <section class="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-3">
+          <div class="kpi-card p-3 rounded-xl shadow-sm flex flex-col justify-between">
             <div class="flex items-center justify-between">
-              <span class="text-[11px] font-bold text-slate-500 uppercase tracking-wider">Total de Viagens</span>
-              <span class="p-1.5 rounded-lg bg-sky-50 text-sky-600"><i data-lucide="route" class="w-4 h-4"></i></span>
+              <span class="text-[10px] font-bold text-slate-500 uppercase tracking-wider">Total de Viagens</span>
+              <span class="p-1 rounded-lg bg-sky-50 text-sky-600"><i data-lucide="route" class="w-3.5 h-3.5"></i></span>
             </div>
-            <div class="mt-3">
-              <span id="kpiTotalViagens" class="text-2xl font-black tracking-tight text-slate-800">0</span>
-              <p class="text-[11px] text-slate-400 mt-0.5">Histórico acumulado</p>
+            <div class="mt-1.5">
+              <span id="kpiTotalViagens" class="text-xl font-black tracking-tight text-slate-800">0</span>
+              <p class="text-[10px] text-slate-400">Histórico acumulado</p>
             </div>
           </div>
 
-          <div class="kpi-card p-4 rounded-2xl shadow-sm flex flex-col justify-between border-amber-300 bg-amber-50/30">
+          <div class="kpi-card p-3 rounded-xl shadow-sm flex flex-col justify-between border-amber-300 bg-amber-50/30">
             <div class="flex items-center justify-between">
-              <span class="text-[11px] font-bold text-amber-700 uppercase tracking-wider">Veículos em Aberto</span>
-              <span class="p-1.5 rounded-lg bg-amber-100 text-amber-700"><i data-lucide="navigation" class="w-4 h-4 animate-pulse"></i></span>
+              <span class="text-[10px] font-bold text-amber-700 uppercase tracking-wider">Veículos em Aberto</span>
+              <span class="p-1 rounded-lg bg-amber-100 text-amber-700"><i data-lucide="navigation" class="w-3.5 h-3.5 animate-pulse"></i></span>
             </div>
-            <div class="mt-3">
-              <span id="kpiVeiculosAbertos" class="text-2xl font-black tracking-tight text-amber-700">0</span>
-              <p class="text-[11px] text-amber-600 font-medium mt-0.5">Em trânsito agora</p>
+            <div class="mt-1.5">
+              <span id="kpiVeiculosAbertos" class="text-xl font-black tracking-tight text-amber-700">0</span>
+              <p class="text-[10px] text-amber-600 font-medium">Em trânsito agora</p>
             </div>
           </div>
 
-          <div class="kpi-card p-4 rounded-2xl shadow-sm flex flex-col justify-between border-emerald-200">
+          <div class="kpi-card p-3 rounded-xl shadow-sm flex flex-col justify-between border-emerald-200">
             <div class="flex items-center justify-between">
-              <span class="text-[11px] font-bold text-emerald-700 uppercase tracking-wider">Km Total Rodado</span>
-              <span class="p-1.5 rounded-lg bg-emerald-50 text-emerald-600"><i data-lucide="gauge" class="w-4 h-4"></i></span>
+              <span class="text-[10px] font-bold text-emerald-700 uppercase tracking-wider">Km Total Rodado</span>
+              <span class="p-1 rounded-lg bg-emerald-50 text-emerald-600"><i data-lucide="gauge" class="w-3.5 h-3.5"></i></span>
             </div>
-            <div class="mt-3">
-              <span id="kpiKmTotalRodado" class="text-2xl font-black tracking-tight text-emerald-700">0 km</span>
-              <p class="text-[11px] text-slate-400 mt-0.5">Viagens concluídas</p>
+            <div class="mt-1.5">
+              <span id="kpiKmTotalRodado" class="text-xl font-black tracking-tight text-emerald-700">0 km</span>
+              <p class="text-[10px] text-slate-400">Viagens concluídas</p>
             </div>
           </div>
 
-          <div class="kpi-card p-4 rounded-2xl shadow-sm flex flex-col justify-between border-indigo-200">
+          <div class="kpi-card p-3 rounded-xl shadow-sm flex flex-col justify-between border-indigo-200">
             <div class="flex items-center justify-between">
-              <span class="text-[11px] font-bold text-indigo-700 uppercase tracking-wider">Média Km / Viagem</span>
-              <span class="p-1.5 rounded-lg bg-indigo-50 text-indigo-600"><i data-lucide="trending-up" class="w-4 h-4"></i></span>
+              <span class="text-[10px] font-bold text-indigo-700 uppercase tracking-wider">Média Km / Viagem</span>
+              <span class="p-1 rounded-lg bg-indigo-50 text-indigo-600"><i data-lucide="trending-up" class="w-3.5 h-3.5"></i></span>
             </div>
-            <div class="mt-3">
-              <span id="kpiMediaKmViagem" class="text-2xl font-black tracking-tight text-indigo-700">0 km</span>
-              <p class="text-[11px] text-slate-400 mt-0.5">Média por percurso</p>
+            <div class="mt-1.5">
+              <span id="kpiMediaKmViagem" class="text-xl font-black tracking-tight text-indigo-700">0 km</span>
+              <p class="text-[10px] text-slate-400">Média por percurso</p>
             </div>
           </div>
 
-          <div class="kpi-card p-4 rounded-2xl shadow-sm flex flex-col justify-between border-cyan-200">
+          <div class="kpi-card p-3 rounded-xl shadow-sm flex flex-col justify-between border-cyan-200 col-span-2 sm:col-span-1">
             <div class="flex items-center justify-between">
-              <span class="text-[11px] font-bold text-cyan-700 uppercase tracking-wider">Viagens Concluídas</span>
-              <span class="p-1.5 rounded-lg bg-cyan-50 text-cyan-600"><i data-lucide="check-circle-2" class="w-4 h-4"></i></span>
+              <span class="text-[10px] font-bold text-cyan-700 uppercase tracking-wider">Viagens Concluídas</span>
+              <span class="p-1 rounded-lg bg-cyan-50 text-cyan-600"><i data-lucide="check-circle-2" class="w-3.5 h-3.5"></i></span>
             </div>
-            <div class="mt-3 flex items-baseline justify-between">
+            <div class="mt-1.5 flex items-baseline justify-between">
               <div>
-                <span id="kpiViagensConcluidas" class="text-2xl font-black tracking-tight text-slate-800">0</span>
-                <p class="text-[11px] text-slate-400 mt-0.5">% de finalização</p>
+                <span id="kpiViagensConcluidas" class="text-xl font-black tracking-tight text-slate-800">0</span>
+                <p class="text-[10px] text-slate-400">% de finalização</p>
               </div>
               <span id="kpiViagensConcluidasPct"
-                class="text-xs font-bold px-2 py-0.5 rounded-md bg-cyan-100 text-cyan-800">0%</span>
+                class="text-[11px] font-bold px-2 py-0.5 rounded-md bg-cyan-100 text-cyan-800">0%</span>
             </div>
           </div>
         </section>
 
-        <!-- SEÇÃO: VEÍCULOS EM ABERTO (ATUALMENTE EM TRÂNSITO) -->
-        <section class="bg-white p-5 rounded-2xl border border-amber-200 shadow-sm space-y-4">
-          <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-3 border-b border-slate-100">
-            <div class="flex items-center gap-3">
-              <div class="p-2.5 rounded-xl bg-amber-100 text-amber-700">
-                <i data-lucide="truck" class="w-5 h-5"></i>
+        <!-- SEÇÃO: VEÍCULOS EM ABERTO (COMPACTO) -->
+        <section class="bg-white p-4 rounded-2xl border border-amber-200 shadow-sm space-y-3">
+          <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2 pb-2 border-b border-slate-100">
+            <div class="flex items-center gap-2.5">
+              <div class="p-1.5 rounded-lg bg-amber-100 text-amber-700">
+                <i data-lucide="truck" class="w-4 h-4"></i>
               </div>
               <div>
-                <h2 class="text-base font-extrabold text-slate-900 flex items-center gap-2">
+                <h2 class="text-sm font-extrabold text-slate-900 flex items-center gap-2">
                   Veículos em Aberto (Atualmente em Trânsito)
                   <span id="badgeQtdEmTransito"
-                    class="text-xs font-bold px-2.5 py-0.5 rounded-full bg-amber-100 text-amber-800 border border-amber-300">
+                    class="text-[11px] font-bold px-2 py-0.5 rounded-full bg-amber-100 text-amber-800 border border-amber-300">
                     0 em rota
                   </span>
                 </h2>
-                <p class="text-xs text-slate-500">Rotas sem data/km final registrado. Clique em "Editar / Fechar Viagem" para encerrar manualmente.</p>
+                <p class="text-[11px] text-slate-500">Rotas sem data/km final registrado. Clique em "Fechar / Editar" para encerrar.</p>
               </div>
             </div>
           </div>
 
-          <div id="gridVeiculosEmAberto" class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
-            <div class="col-span-full text-center py-8 text-slate-400 text-xs font-semibold">
+          <div id="gridVeiculosEmAberto" class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-2.5">
+            <div class="col-span-full text-center py-5 text-slate-400 text-xs font-semibold">
               Nenhum veículo em trânsito no momento.
             </div>
           </div>
         </section>
 
-        <!-- SEÇÃO: CARROS UTILIZADOS NO DIA -->
-        <section class="bg-white p-5 rounded-2xl border border-slate-200 shadow-sm space-y-4">
-          <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-3 border-b border-slate-100">
-            <div class="flex items-center gap-3">
-              <div class="p-2.5 rounded-xl bg-sky-100 text-sky-700">
-                <i data-lucide="calendar-check" class="w-5 h-5"></i>
+        <!-- SEÇÃO: CARROS UTILIZADOS NO DIA (COMPACTO) -->
+        <section class="bg-white p-4 rounded-2xl border border-slate-200 shadow-sm space-y-3">
+          <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2 pb-2 border-b border-slate-100">
+            <div class="flex items-center gap-2.5">
+              <div class="p-1.5 rounded-lg bg-sky-100 text-sky-700">
+                <i data-lucide="calendar-check" class="w-4 h-4"></i>
               </div>
               <div>
-                <h2 class="text-base font-extrabold text-slate-900 flex items-center gap-2">
+                <h2 class="text-sm font-extrabold text-slate-900 flex items-center gap-2">
                   Carros Utilizados no Dia
                   <span id="badgeQtdCarrosDia"
-                    class="text-xs font-bold px-2.5 py-0.5 rounded-full bg-sky-50 text-sky-700 border border-sky-200">
+                    class="text-[11px] font-bold px-2 py-0.5 rounded-full bg-sky-50 text-sky-700 border border-sky-200">
                     0 viagem(ns)
                   </span>
                 </h2>
-                <p class="text-xs text-slate-500">Detalhamento completo das viagens iniciadas ou encerradas na data selecionada</p>
+                <p class="text-[11px] text-slate-500">Viagens iniciadas ou encerradas na data em foco</p>
               </div>
             </div>
 
             <div class="flex items-center gap-2 flex-wrap">
-              <label class="text-xs font-bold text-slate-600">Data em Foco:</label>
+              <label class="text-[11px] font-bold text-slate-600">Data:</label>
               <input type="date" id="filterDataCarrosDia" onchange="renderizarCardsCarrosNoDia()"
-                class="text-xs font-semibold rounded-xl border border-slate-300 bg-slate-50 px-3 py-1.5 text-slate-800 focus:outline-none focus:ring-2 focus:ring-sky-500">
+                class="text-xs font-semibold rounded-lg border border-slate-300 bg-slate-50 px-2.5 py-1 text-slate-800 focus:outline-none focus:ring-2 focus:ring-sky-500">
               <button type="button" onclick="focarDataHojeCarrosDia()"
-                class="px-3 py-1.5 rounded-xl bg-sky-50 hover:bg-sky-100 text-sky-700 border border-sky-200 text-xs font-bold transition cursor-pointer">
+                class="px-2.5 py-1 rounded-lg bg-sky-50 hover:bg-sky-100 text-sky-700 border border-sky-200 text-xs font-bold transition cursor-pointer">
                 Hoje
               </button>
             </div>
           </div>
 
-          <div id="gridCarrosUtilizadosDia" class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
-            <div class="col-span-full text-center py-8 text-slate-400 text-xs font-semibold">
+          <div id="gridCarrosUtilizadosDia" class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-2.5">
+            <div class="col-span-full text-center py-5 text-slate-400 text-xs font-semibold">
               Nenhuma viagem registrada para a data selecionada.
             </div>
           </div>
@@ -498,13 +511,254 @@
       </div>
 
       <!-- ========================================================================= -->
-      <!-- PÁGINA 2: CADASTRO DE USUÁRIOS (tabela usuario_frota)                     -->
+      <!-- PÁGINA 2: PESQUISAR VIAGENS REALIZADAS                                    -->
       <!-- ========================================================================= -->
-      <div id="pageUsuarios" class="hidden space-y-6">
-        <div class="bg-white rounded-2xl shadow-sm border border-slate-200 p-6">
-          <div class="flex flex-wrap items-center justify-between gap-3 mb-5 pb-4 border-b border-slate-100">
+      <div id="pagePesquisaViagens" class="hidden space-y-4">
+        <section class="bg-white p-4 sm:p-5 rounded-2xl border border-slate-200 shadow-sm space-y-4">
+          <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2 pb-3 border-b border-slate-100">
+            <div class="flex items-center gap-2.5">
+              <div class="p-2 rounded-xl bg-sky-600 text-white">
+                <i data-lucide="search" class="w-4 h-4"></i>
+              </div>
+              <div>
+                <h2 class="text-base font-extrabold text-slate-900">Pesquisa de Viagens Realizadas</h2>
+                <p class="text-xs text-slate-500">Consulte quem utilizou cada veículo por data, placa ou condutor</p>
+              </div>
+            </div>
+            <div class="flex items-center gap-2">
+              <span id="badgeTotalPesquisaViagens"
+                class="text-xs font-bold px-2.5 py-1 rounded-lg bg-sky-50 text-sky-700 border border-sky-200">
+                0 registro(s)
+              </span>
+              <span id="badgeKmPesquisaViagens"
+                class="text-xs font-bold px-2.5 py-1 rounded-lg bg-emerald-50 text-emerald-700 border border-emerald-200">
+                0,0 km
+              </span>
+            </div>
+          </div>
+
+          <!-- Filtros de Pesquisa -->
+          <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-3 bg-slate-50 p-3.5 rounded-xl border border-slate-200">
             <div>
-              <h2 class="text-lg font-extrabold text-slate-800">Cadastro e Controle de Usuários</h2>
+              <label class="block text-[11px] font-bold text-slate-600 mb-1">Data Específica</label>
+              <input type="date" id="pesqViagemData" onchange="filtrarHistoricoViagens()"
+                class="w-full text-xs rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-slate-800">
+            </div>
+            <div>
+              <label class="block text-[11px] font-bold text-slate-600 mb-1">Placa ou Veículo</label>
+              <input type="text" id="pesqViagemPlaca" placeholder="Ex: ABC1D23 ou Strada..." oninput="filtrarHistoricoViagens()"
+                class="w-full text-xs rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-slate-800">
+            </div>
+            <div>
+              <label class="block text-[11px] font-bold text-slate-600 mb-1">Condutor (Motorista)</label>
+              <input type="text" id="pesqViagemCondutor" placeholder="Nome do condutor..." oninput="filtrarHistoricoViagens()"
+                class="w-full text-xs rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-slate-800">
+            </div>
+            <div>
+              <label class="block text-[11px] font-bold text-slate-600 mb-1">Status</label>
+              <select id="pesqViagemStatus" onchange="filtrarHistoricoViagens()"
+                class="w-full text-xs rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-slate-800">
+                <option value="ALL">Todos</option>
+                <option value="CONCLUIDA">Concluídas</option>
+                <option value="ABERTA">Em Aberto</option>
+              </select>
+            </div>
+            <div class="flex items-end">
+              <button type="button" onclick="limparFiltrosPesquisaViagens()"
+                class="w-full py-1.5 px-3 rounded-lg border border-slate-300 bg-white hover:bg-slate-100 text-xs font-bold text-slate-600 transition flex items-center justify-center gap-1.5 cursor-pointer">
+                <i data-lucide="rotate-ccw" class="w-3.5 h-3.5"></i>
+                Limpar Filtros
+              </button>
+            </div>
+          </div>
+
+          <!-- Tabela Compacta de Resultados -->
+          <div class="overflow-x-auto">
+            <table class="w-full text-left border-collapse text-xs text-slate-600">
+              <thead class="bg-slate-50 uppercase font-bold text-slate-500 text-[10px] border-b border-slate-200">
+                <tr>
+                  <th class="py-2 px-2.5">Status</th>
+                  <th class="py-2 px-2.5">Placa</th>
+                  <th class="py-2 px-2.5">Veículo</th>
+                  <th class="py-2 px-2.5">Condutor</th>
+                  <th class="py-2 px-2.5">Destino</th>
+                  <th class="py-2 px-2.5">Saída</th>
+                  <th class="py-2 px-2.5">Retorno</th>
+                  <th class="py-2 px-2.5 text-right">Km Ini / Fim</th>
+                  <th class="py-2 px-2.5 text-right">KM Rodado</th>
+                  <th class="py-2 px-2.5">Tempo</th>
+                  <th class="py-2 px-2.5 text-center">Ação</th>
+                </tr>
+              </thead>
+              <tbody id="tbodyPesquisaViagens" class="divide-y divide-slate-100">
+                <tr>
+                  <td colspan="11" class="text-center py-6 text-slate-400 font-semibold">Nenhuma viagem encontrada.</td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+        </section>
+      </div>
+
+      <!-- ========================================================================= -->
+      <!-- PÁGINA 3: CONTROLE DE COMBUSTÍVEL (tabela controle_combustivel)           -->
+      <!-- ========================================================================= -->
+      <div id="pageCombustivel" class="hidden space-y-4">
+        <div class="bg-white rounded-2xl shadow-sm border border-slate-200 p-4 sm:p-5">
+          <div class="flex flex-wrap items-center justify-between gap-2 mb-4 pb-3 border-b border-slate-100">
+            <div class="flex items-center gap-2.5">
+              <div class="p-2 rounded-xl bg-amber-600 text-white">
+                <i data-lucide="fuel" class="w-4 h-4"></i>
+              </div>
+              <div>
+                <h2 class="text-base font-extrabold text-slate-900">Lançamento de Combustível</h2>
+                <p class="text-xs text-slate-500">Registro de abastecimentos na tabela controle_combustivel (selecione a placa para preencher o veículo)</p>
+              </div>
+            </div>
+            <span id="badgeModoCombustivel" class="px-3 py-1 rounded-full text-xs font-bold bg-amber-100 text-amber-800">
+              Modo: Novo Abastecimento
+            </span>
+          </div>
+
+          <form id="formControleCombustivel" onsubmit="salvarCombustivel(event)" class="space-y-3">
+            <input type="hidden" id="combEditId" value="">
+
+            <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-3 bg-slate-50 p-3.5 rounded-xl border border-slate-200">
+              <div>
+                <label class="block text-[11px] font-bold text-slate-700 mb-1">Data *</label>
+                <input type="date" id="combData" required
+                  class="w-full text-xs rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-slate-800">
+              </div>
+
+              <div>
+                <label class="block text-[11px] font-bold text-slate-700 mb-1">Placa (Pré-lista Frota) *</label>
+                <input list="listaPlacasFrota" id="combPlaca" required placeholder="Selecione ou digite..."
+                  oninput="aoSelecionarPlacaCombustivel()" onchange="aoSelecionarPlacaCombustivel()"
+                  class="w-full text-xs font-mono font-bold uppercase rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-slate-800">
+                <datalist id="listaPlacasFrota"></datalist>
+              </div>
+
+              <div class="lg:col-span-2">
+                <label class="block text-[11px] font-bold text-slate-700 mb-1">Veículo (Automático pela Placa) *</label>
+                <input type="text" id="combVeiculo" required placeholder="Preenchido automaticamente..."
+                  class="w-full text-xs font-semibold rounded-lg border border-slate-300 bg-slate-100 px-2.5 py-1.5 text-slate-800">
+              </div>
+
+              <div>
+                <label class="block text-[11px] font-bold text-slate-700 mb-1">Combustível *</label>
+                <select id="combCombustivel" required
+                  class="w-full text-xs rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-slate-800">
+                  <option value="Gasolina">Gasolina</option>
+                  <option value="Etanol">Etanol</option>
+                  <option value="Diesel S10">Diesel S10</option>
+                  <option value="Diesel S500">Diesel S500</option>
+                  <option value="GNV">GNV</option>
+                </select>
+              </div>
+
+              <div>
+                <label class="block text-[11px] font-bold text-slate-700 mb-1">Litros *</label>
+                <input type="number" step="0.001" min="0" id="combLitros" required placeholder="0,000"
+                  class="w-full text-xs font-mono font-bold rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-slate-800">
+              </div>
+
+              <div>
+                <label class="block text-[11px] font-bold text-emerald-800 mb-1">Valor (R$) *</label>
+                <input type="number" step="0.01" min="0" id="combValor" required placeholder="0,00"
+                  class="w-full text-xs font-mono font-bold rounded-lg border border-emerald-300 bg-white px-2.5 py-1.5 text-emerald-900">
+              </div>
+
+              <div>
+                <label class="block text-[11px] font-bold text-slate-700 mb-1">Motorista *</label>
+                <input type="text" id="combMotorista" required placeholder="Nome do motorista"
+                  class="w-full text-xs rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-slate-800">
+              </div>
+
+              <div>
+                <label class="block text-[11px] font-bold text-slate-700 mb-1">Posto de Abastecimento</label>
+                <input type="text" id="combPosto" placeholder="Nome do posto"
+                  class="w-full text-xs rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-slate-800">
+              </div>
+
+              <div>
+                <label class="block text-[11px] font-bold text-slate-700 mb-1">Tipo</label>
+                <select id="combTipo"
+                  class="w-full text-xs rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-slate-800">
+                  <option value="Abastecimento">Abastecimento</option>
+                  <option value="Completa Tanque">Completa Tanque</option>
+                  <option value="Viagem">Viagem</option>
+                  <option value="Urbano">Urbano</option>
+                </select>
+              </div>
+
+              <div class="sm:col-span-2 lg:col-span-5">
+                <label class="block text-[11px] font-bold text-slate-700 mb-1">Observação</label>
+                <input type="text" id="combObservacao" placeholder="Notas, hodômetro ou detalhes adicionais..."
+                  class="w-full text-xs rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-slate-800">
+              </div>
+            </div>
+
+            <div class="flex items-center justify-end gap-2 pt-1">
+              <button type="button" onclick="limparFormularioCombustivel()"
+                class="px-3.5 py-1.5 text-xs font-bold text-slate-600 bg-slate-100 hover:bg-slate-200 rounded-xl transition cursor-pointer">
+                Limpar / Cancelar Edição
+              </button>
+              <button type="submit" id="btnSalvarCombustivel"
+                class="px-5 py-2 text-xs font-bold text-white bg-amber-600 hover:bg-amber-700 rounded-xl shadow-sm transition flex items-center gap-1.5 cursor-pointer">
+                <i data-lucide="save" class="w-3.5 h-3.5"></i>
+                <span id="btnSalvarCombustivelText">Salvar Abastecimento</span>
+              </button>
+            </div>
+          </form>
+        </div>
+
+        <!-- Tabela de Abastecimentos (Ordem Decrescente) -->
+        <div class="bg-white rounded-2xl shadow-sm border border-slate-200 overflow-hidden">
+          <div class="px-4 py-3 border-b border-slate-100 flex flex-wrap items-center justify-between gap-2">
+            <div>
+              <h3 class="text-sm font-extrabold text-slate-800">Abastecimentos Lançados (Ordem Decrescente)</h3>
+              <p class="text-[11px] text-slate-400">Registros da tabela controle_combustivel</p>
+            </div>
+            <div class="flex items-center gap-2">
+              <input type="text" id="searchCombustivelLista" placeholder="Filtrar placa, motorista, posto..."
+                oninput="renderizarTabelaCombustivel()"
+                class="text-xs px-3 py-1 rounded-lg border border-slate-300 bg-slate-50 text-slate-800 w-56">
+              <span id="contadorCombustivel" class="text-xs font-bold px-2.5 py-1 rounded-lg bg-amber-50 text-amber-800 border border-amber-200">
+                0 registro(s)
+              </span>
+            </div>
+          </div>
+          <div class="overflow-x-auto">
+            <table class="w-full text-left border-collapse text-xs text-slate-600">
+              <thead class="bg-slate-50 text-slate-500 text-[10px] uppercase font-bold border-b border-slate-200">
+                <tr>
+                  <th class="py-2 px-3">Data</th>
+                  <th class="py-2 px-3">Placa</th>
+                  <th class="py-2 px-3">Veículo</th>
+                  <th class="py-2 px-3">Combustível</th>
+                  <th class="py-2 px-3 text-right">Litros</th>
+                  <th class="py-2 px-3 text-right">Valor</th>
+                  <th class="py-2 px-3">Motorista</th>
+                  <th class="py-2 px-3">Posto</th>
+                  <th class="py-2 px-3">Tipo</th>
+                  <th class="py-2 px-3">Observação</th>
+                  <th class="py-2 px-3 text-right">Ações</th>
+                </tr>
+              </thead>
+              <tbody id="tbodyCombustivel" class="divide-y divide-slate-100"></tbody>
+            </table>
+          </div>
+        </div>
+      </div>
+
+      <!-- ========================================================================= -->
+      <!-- PÁGINA 4: CADASTRO DE USUÁRIOS (tabela usuario_frota)                     -->
+      <!-- ========================================================================= -->
+      <div id="pageUsuarios" class="hidden space-y-4">
+        <div class="bg-white rounded-2xl shadow-sm border border-slate-200 p-5">
+          <div class="flex flex-wrap items-center justify-between gap-2 mb-4 pb-3 border-b border-slate-100">
+            <div>
+              <h2 class="text-base font-extrabold text-slate-800">Cadastro e Controle de Usuários</h2>
               <p class="text-xs text-slate-500">Gerencie acessos do sistema (tabela usuario_frota · nível de acesso vinculado ao Local de Pernoite da Frota).</p>
             </div>
             <span id="badgeModoUsuario" class="px-3 py-1 rounded-full text-xs font-bold bg-amber-100 text-amber-800">
@@ -513,60 +767,53 @@
           </div>
 
           <form id="formCadastroUsuario" onsubmit="salvarUsuarioSistema(event)"
-            class="grid grid-cols-1 md:grid-cols-12 gap-4">
+            class="grid grid-cols-1 md:grid-cols-12 gap-3">
             <input type="hidden" id="usrEditId" value="">
             <input type="hidden" id="usrEditOriginal" value="">
 
-            <!-- Nome Completo -->
             <div class="md:col-span-4">
               <label class="block text-xs font-bold text-slate-700 mb-1">Nome Completo *</label>
               <input type="text" id="usrNome" required placeholder="Ex: João Silva" oninput="atualizarPreviewUsuario()"
                 onblur="formatarCampoNomeUsuario()"
-                class="w-full px-3 py-2 text-sm border border-slate-300 rounded-xl focus:ring-2 focus:ring-amber-500 focus:border-amber-500 outline-none">
+                class="w-full px-3 py-1.5 text-sm border border-slate-300 rounded-xl focus:ring-2 focus:ring-amber-500 outline-none">
             </div>
 
-            <!-- Usuário (Gerado Automaticamente) -->
             <div class="md:col-span-3">
               <label class="block text-xs font-bold text-slate-700 mb-1">Usuário (Automático) *</label>
               <input type="text" id="usrLogin" required readonly placeholder="jsilva"
-                class="w-full px-3 py-2 text-sm bg-slate-100 text-slate-700 font-mono font-bold border border-slate-300 rounded-xl outline-none cursor-not-allowed">
-              <span class="text-[11px] text-slate-400">1ª letra do nome + último sobrenome</span>
+                class="w-full px-3 py-1.5 text-sm bg-slate-100 text-slate-700 font-mono font-bold border border-slate-300 rounded-xl outline-none cursor-not-allowed">
+              <span class="text-[10px] text-slate-400">1ª letra do nome + último sobrenome</span>
             </div>
 
-            <!-- Senha (Letras e Números) -->
             <div class="md:col-span-2">
               <label class="block text-xs font-bold text-slate-700 mb-1">Senha (Letras/Números) *</label>
-              <input type="text" id="usrSenha" required maxlength="30"
-                placeholder="Ex: frota2026"
-                class="w-full px-3 py-2 text-sm font-mono border border-slate-300 rounded-xl focus:ring-2 focus:ring-amber-500 focus:border-amber-500 outline-none">
+              <input type="text" id="usrSenha" required maxlength="30" placeholder="Ex: frota2026"
+                class="w-full px-3 py-1.5 text-sm font-mono border border-slate-300 rounded-xl focus:ring-2 focus:ring-amber-500 outline-none">
             </div>
 
-            <!-- Perfil / Nível de Acesso (Locais de Pernoite da tabela Frota) -->
             <div class="md:col-span-3">
               <label class="block text-xs font-bold text-slate-700 mb-1">Nível de Acesso (Local Pernoite) *</label>
               <select id="usrAcesso" required
-                class="w-full px-3 py-2 text-sm border border-slate-300 rounded-xl bg-white focus:ring-2 focus:ring-amber-500 focus:border-amber-500 outline-none">
+                class="w-full px-3 py-1.5 text-sm border border-slate-300 rounded-xl bg-white focus:ring-2 focus:ring-amber-500 outline-none">
                 <option value="" disabled selected>Selecione o nível...</option>
               </select>
             </div>
 
-            <!-- Botões de Ação -->
-            <div class="md:col-span-12 flex flex-wrap items-center justify-end gap-2 pt-2">
+            <div class="md:col-span-12 flex flex-wrap items-center justify-end gap-2 pt-1">
               <button type="button" onclick="limparFormularioUsuario()"
-                class="px-4 py-2 text-xs font-bold text-slate-600 bg-slate-100 hover:bg-slate-200 rounded-xl transition cursor-pointer">
+                class="px-4 py-1.5 text-xs font-bold text-slate-600 bg-slate-100 hover:bg-slate-200 rounded-xl transition cursor-pointer">
                 Limpar / Cancelar Edição
               </button>
               <button type="submit" id="btnSalvarUsuario"
-                class="px-5 py-2 text-xs font-bold text-white bg-amber-700 hover:bg-amber-800 rounded-xl shadow-sm transition cursor-pointer">
+                class="px-5 py-1.5 text-xs font-bold text-white bg-amber-700 hover:bg-amber-800 rounded-xl shadow-sm transition cursor-pointer">
                 Salvar Usuário
               </button>
             </div>
           </form>
         </div>
 
-        <!-- Tabela de Usuários Cadastrados (usuario_frota) -->
         <div class="bg-white rounded-2xl shadow-sm border border-slate-200 overflow-hidden">
-          <div class="px-6 py-4 border-b border-slate-100 flex items-center justify-between">
+          <div class="px-5 py-3 border-b border-slate-100 flex items-center justify-between">
             <h3 class="text-sm font-extrabold text-slate-800">Usuários Cadastrados (usuario_frota)</h3>
             <span id="contadorUsuarios" class="text-xs font-semibold text-slate-500">0 usuários</span>
           </div>
@@ -574,11 +821,11 @@
             <table class="w-full text-left border-collapse">
               <thead>
                 <tr class="bg-slate-50 text-slate-600 text-[11px] uppercase tracking-wider border-b border-slate-200">
-                  <th class="py-3 px-4 font-bold">Nome</th>
-                  <th class="py-3 px-4 font-bold">Usuário</th>
-                  <th class="py-3 px-4 font-bold">Senha</th>
-                  <th class="py-3 px-4 font-bold">Nível de Acesso</th>
-                  <th class="py-3 px-4 font-bold text-right">Ações</th>
+                  <th class="py-2.5 px-4 font-bold">Nome</th>
+                  <th class="py-2.5 px-4 font-bold">Usuário</th>
+                  <th class="py-2.5 px-4 font-bold">Senha</th>
+                  <th class="py-2.5 px-4 font-bold">Nível de Acesso</th>
+                  <th class="py-2.5 px-4 font-bold text-right">Ações</th>
                 </tr>
               </thead>
               <tbody id="tbodyUsuarios" class="divide-y divide-slate-100 text-xs text-slate-700"></tbody>
@@ -589,7 +836,6 @@
 
     </main>
   </div>
-
   <script>
     lucide.createIcons();
 
@@ -608,7 +854,9 @@
 
     let dadosFrotas = {};
     let listaViagensFrotas = [];
+    let listaVeiculosFrota = [];
     let listaLocaisPernoite = [];
+    let listaCombustivel = [];
 
     let operadorLogado = "";
     let loginUsuarioConectado = "";
@@ -659,13 +907,18 @@
       return n.toLocaleString('pt-BR', { minimumFractionDigits: casas, maximumFractionDigits: casas });
     }
 
+    function formatCurrency(val) {
+      return (Number(val) || 0).toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' });
+    }
+
     function isViagemEmAberto(v) {
       const temDataFim = v.data_final && String(v.data_final).trim() !== '';
       const temKmFim = v.km_final !== null && v.km_final !== undefined && String(v.km_final).trim() !== '' && Number(v.km_final) > 0;
       return !(temDataFim && temKmFim);
     }
+
     // =========================================================================
-    // INÍCIO: Permissões, Login e Navegação
+    // INÍCIO: Permissões, Login (usuario_frota) e Navegação
     // =========================================================================
     function aplicarPermissoesPorPerfil() {
       const isGeral = String(nivelAcessoLogado || '').trim().toLowerCase() === 'geral';
@@ -691,6 +944,7 @@
         document.getElementById('labelHeaderOperador').innerText = operadorLogado;
         aplicarPermissoesPorPerfil();
         popularSelectNivelAcesso();
+        popularDatalistPlacasFrota();
 
         let abaDesejada = 'dashboardFrotas';
         try {
@@ -708,38 +962,45 @@
       setTimeout(setStreamlitFrameHeight, 150);
     }
 
-    function realizarLoginGlobal(e) {
+    async function realizarLoginGlobal(e) {
       if (e && typeof e.preventDefault === 'function') {
         e.preventDefault();
         e.stopPropagation();
       }
 
+      const userEl = document.getElementById('globalLoginUser');
+      const passEl = document.getElementById('globalLoginPass');
+      const erroBox = document.getElementById('globalLoginErro');
+      const erroMsg = document.getElementById('globalLoginErroMsg');
+      const btn = document.getElementById('btnEntrarSistema');
+
+      const u = (userEl ? userEl.value : '').trim().toLowerCase();
+      const p = (passEl ? passEl.value : '').trim();
+
+      if (!u || !p) return false;
+
+      if (btn) btn.disabled = true;
+
       try {
-        const userEl = document.getElementById('globalLoginUser');
-        const passEl = document.getElementById('globalLoginPass');
-        const erroBox = document.getElementById('globalLoginErro');
-
-        const u = (userEl ? userEl.value : '').trim().toLowerCase();
-        const p = (passEl ? passEl.value : '').trim();
-
-        const listaUsuarios = (dadosFrotas && Array.isArray(dadosFrotas.usuarios)) ? dadosFrotas.usuarios : [];
-
-        if (listaUsuarios.length === 0) {
-          alert('⚠️ Atenção: Nenhum usuário foi carregado da tabela usuario_frota.');
-          return false;
-        }
-
-        const userValido = listaUsuarios.find(x => {
-          const usrBanco = String(x.usuario || x.Usuario || '').trim().toLowerCase();
-          const senBanco = String(x.senha || x.Senha || '').trim();
-          return usrBanco === u && senBanco.toLowerCase() === p.toLowerCase();
+        // Consulta sempre atualizada na tabela usuario_frota via backend
+        const res = await fetch(BACKEND_API_URL, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json; charset=utf-8' },
+          body: new Blob([JSON.stringify({
+            acao: 'login_usuario_frota',
+            usuario: u,
+            senha: p
+          })], { type: 'application/json; charset=utf-8' })
         });
+        const data = await res.json();
 
-        if (userValido) {
+        if (res.ok && data.status === 'success' && data.usuario) {
           if (erroBox) erroBox.classList.add('hidden');
-          operadorLogado = String(userValido.nome || userValido.Nome || userValido.usuario || u);
+          const userValido = data.usuario;
+
+          operadorLogado = String(userValido.nome || userValido.usuario || u);
           loginUsuarioConectado = String(userValido.usuario || u);
-          nivelAcessoLogado = String(userValido.acesso || userValido.Acesso || "Geral");
+          nivelAcessoLogado = String(userValido.acesso || 'Geral');
 
           try {
             sessionStorage.setItem('frotas_operador_conectado', operadorLogado);
@@ -750,15 +1011,14 @@
 
           verificarEstadoAutenticacao();
         } else {
-          if (erroBox) {
-            erroBox.classList.remove('hidden');
-          } else {
-            alert('Usuário ou senha incorretos!');
-          }
+          if (erroMsg) erroMsg.innerText = data.message || 'Usuário ou senha incorretos na tabela usuario_frota!';
+          if (erroBox) erroBox.classList.remove('hidden');
         }
       } catch (err) {
-        console.error('Erro crítico no login:', err);
-        alert('❌ Erro ao executar login: ' + err.message);
+        if (erroMsg) erroMsg.innerText = 'Falha ao validar login: ' + err.message;
+        if (erroBox) erroBox.classList.remove('hidden');
+      } finally {
+        if (btn) btn.disabled = false;
       }
       return false;
     }
@@ -785,14 +1045,18 @@
         switchPage('dashboardFrotas');
         return;
       }
-      try {sessionStorage.setItem('aba_ativa_frotas', page);} catch (e) { }
+      try { sessionStorage.setItem('aba_ativa_frotas', page); } catch (e) { }
 
       const pages = {
         dashboardFrotas: document.getElementById('pageDashboardFrotas'),
+        pesquisaViagens: document.getElementById('pagePesquisaViagens'),
+        combustivel: document.getElementById('pageCombustivel'),
         usuarios: document.getElementById('pageUsuarios')
       };
       const buttons = {
         dashboardFrotas: document.getElementById('navDashboardFrotas'),
+        pesquisaViagens: document.getElementById('navPesquisaViagens'),
+        combustivel: document.getElementById('navCombustivel'),
         usuarios: document.getElementById('navUsuarios')
       };
 
@@ -804,9 +1068,7 @@
         }
       });
 
-      if (pages[page]) {
-        pages[page].classList.remove('hidden');
-      }
+      if (pages[page]) pages[page].classList.remove('hidden');
       if (buttons[page]) {
         buttons[page].classList.add('active');
         buttons[page].classList.remove('inactive');
@@ -814,6 +1076,11 @@
 
       if (page === 'dashboardFrotas') {
         atualizarDashboardFrotas();
+      } else if (page === 'pesquisaViagens') {
+        filtrarHistoricoViagens();
+      } else if (page === 'combustivel') {
+        inicializarFormularioCombustivel();
+        renderizarTabelaCombustivel();
       } else if (page === 'usuarios') {
         popularSelectNivelAcesso();
         renderizarTabelaUsuarios();
@@ -823,7 +1090,7 @@
     }
 
     // =========================================================================
-    // INÍCIO: KPIs e Cards de Controle de Uso
+    // INÍCIO: KPIs e Cards Compactos de Controle de Uso
     // =========================================================================
     function focarDataHojeCarrosDia() {
       const inputData = document.getElementById('filterDataCarrosDia');
@@ -871,13 +1138,11 @@
       const badge = document.getElementById('badgeQtdEmTransito');
       if (!grid) return;
 
-      if (badge) {
-        badge.innerText = `${viagensAbertas.length} em rota`;
-      }
+      if (badge) badge.innerText = `${viagensAbertas.length} em rota`;
 
       if (viagensAbertas.length === 0) {
         grid.innerHTML = `
-          <div class="col-span-full text-center py-8 text-slate-400 text-xs font-semibold bg-slate-50 rounded-2xl border border-dashed border-slate-200">
+          <div class="col-span-full text-center py-5 text-slate-400 text-xs font-semibold bg-slate-50 rounded-xl border border-dashed border-slate-200">
             Nenhum veículo em trânsito no momento. Todas as rotas foram encerradas.
           </div>
         `;
@@ -887,49 +1152,45 @@
       grid.innerHTML = viagensAbertas.map(v => {
         const hrIni = v.hora_inicial ? String(v.hora_inicial).substring(0, 5) : '--:--';
         return `
-          <div class="rounded-2xl border border-amber-300 bg-amber-50/40 p-4 shadow-sm flex flex-col justify-between space-y-3 hover:shadow-md transition">
-            <div class="space-y-2.5">
-              <div class="flex items-start justify-between gap-2">
-                <div>
-                  <span class="inline-block font-mono text-xs font-black px-2.5 py-0.5 rounded-lg bg-slate-900 text-white tracking-wider">
-                    ${v.placa || 'SEM PLACA'}
+          <div class="rounded-xl border border-amber-300 bg-amber-50/40 p-3 shadow-sm flex flex-col justify-between gap-2 hover:shadow transition">
+            <div class="space-y-1.5">
+              <div class="flex items-center justify-between gap-1.5">
+                <div class="flex items-center gap-1.5 min-w-0">
+                  <span class="font-mono text-[11px] font-black px-2 py-0.5 rounded bg-slate-900 text-white shrink-0">
+                    ${v.placa || 'S/ PLACA'}
                   </span>
-                  <h3 class="text-sm font-extrabold text-slate-900 mt-1">${v.veiculo || 'Veículo não informado'}</h3>
+                  <span class="text-xs font-extrabold text-slate-900 truncate" title="${v.veiculo || ''}">${v.veiculo || 'Veículo'}</span>
                 </div>
-                <span class="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-bold bg-amber-100 text-amber-800 border border-amber-300">
+                <span class="inline-flex items-center gap-1 px-1.5 py-0.5 rounded-full text-[9px] font-bold bg-amber-100 text-amber-800 border border-amber-300 shrink-0">
                   <span class="w-1.5 h-1.5 rounded-full bg-amber-600 animate-ping"></span>
-                  Em Trânsito
+                  Rota
                 </span>
               </div>
 
-              <div class="grid grid-cols-2 gap-2 text-xs bg-white p-3 rounded-xl border border-amber-200/80">
-                <div>
-                  <span class="text-[10px] font-bold text-slate-400 uppercase block">Condutor</span>
+              <div class="grid grid-cols-2 gap-x-2 gap-y-1 text-[11px] bg-white px-2.5 py-2 rounded-lg border border-amber-200/70">
+                <div class="truncate">
+                  <span class="text-[9px] font-bold text-slate-400 uppercase">Condutor: </span>
                   <span class="font-bold text-slate-800">${v.condutor || '-'}</span>
                 </div>
-                <div>
-                  <span class="text-[10px] font-bold text-slate-400 uppercase block">Destino</span>
+                <div class="truncate">
+                  <span class="text-[9px] font-bold text-slate-400 uppercase">Destino: </span>
                   <span class="font-semibold text-slate-700">${v.destino || '-'}</span>
                 </div>
                 <div>
-                  <span class="text-[10px] font-bold text-slate-400 uppercase block">Saída (Data / Hora)</span>
-                  <span class="font-semibold text-slate-700">${dataIsoParaPtBr(v.data_inicial)} às ${hrIni}</span>
+                  <span class="text-[9px] font-bold text-slate-400 uppercase">Saída: </span>
+                  <span class="font-semibold text-slate-700">${dataIsoParaPtBr(v.data_inicial)} ${hrIni}</span>
                 </div>
-                <div>
-                  <span class="text-[10px] font-bold text-slate-400 uppercase block">Km Inicial</span>
-                  <span class="font-mono font-bold text-sky-700">${formatarNumeroBr(v.km_inicial, 1)} km</span>
-                </div>
-                <div class="col-span-2 pt-1 border-t border-slate-100 flex items-center justify-between">
-                  <span class="text-[10px] font-bold text-slate-400 uppercase">Registro de Viagem:</span>
-                  <span class="font-mono text-[11px] font-bold text-slate-600">${v.registro_de_viagem || '#' + v.id}</span>
+                <div class="text-right">
+                  <span class="text-[9px] font-bold text-slate-400 uppercase">Km Ini: </span>
+                  <span class="font-mono font-bold text-sky-700">${formatarNumeroBr(v.km_inicial, 0)}</span>
                 </div>
               </div>
             </div>
 
             <button type="button" onclick="abrirModalEditarViagem(${v.id}, true)"
-              class="w-full py-2.5 px-3 rounded-xl bg-amber-600 hover:bg-amber-700 text-white text-xs font-bold shadow-sm transition flex items-center justify-center gap-2 cursor-pointer">
-              <i data-lucide="check-square" class="w-4 h-4"></i>
-              Editar / Fechar Viagem
+              class="w-full py-1.5 px-2.5 rounded-lg bg-amber-600 hover:bg-amber-700 text-white text-[11px] font-bold transition flex items-center justify-center gap-1.5 cursor-pointer">
+              <i data-lucide="check-square" class="w-3.5 h-3.5"></i>
+              Fechar / Editar Viagem
             </button>
           </div>
         `;
@@ -956,7 +1217,7 @@
 
       if (viagensDoDia.length === 0) {
         grid.innerHTML = `
-          <div class="col-span-full text-center py-8 text-slate-400 text-xs font-semibold bg-slate-50 rounded-2xl border border-dashed border-slate-200">
+          <div class="col-span-full text-center py-5 text-slate-400 text-xs font-semibold bg-slate-50 rounded-xl border border-dashed border-slate-200">
             Nenhum carro utilizado na data ${dataIsoParaPtBr(dataFoco)}.
           </div>
         `;
@@ -974,68 +1235,56 @@
           : (!aberto ? Math.max(0, (Number(v.km_final) || 0) - (Number(v.km_inicial) || 0)) : 0);
 
         const badgeStatus = aberto
-          ? `<span class="px-2 py-0.5 rounded-full text-[10px] font-bold bg-amber-100 text-amber-800 border border-amber-300">Em Aberto</span>`
-          : `<span class="px-2 py-0.5 rounded-full text-[10px] font-bold bg-emerald-100 text-emerald-800 border border-emerald-300">Concluída</span>`;
+          ? `<span class="px-1.5 py-0.5 rounded-full text-[9px] font-bold bg-amber-100 text-amber-800 border border-amber-300 shrink-0">Aberto</span>`
+          : `<span class="px-1.5 py-0.5 rounded-full text-[9px] font-bold bg-emerald-100 text-emerald-800 border border-emerald-300 shrink-0">Concluída</span>`;
 
         const borderClass = aberto ? 'border-amber-200 bg-amber-50/20' : 'border-slate-200 bg-white';
 
         return `
-          <div class="rounded-2xl border ${borderClass} p-4 shadow-sm flex flex-col justify-between space-y-3 hover:shadow-md transition">
-            <div class="space-y-2.5">
-              <div class="flex items-start justify-between gap-2">
-                <div>
-                  <span class="inline-block font-mono text-xs font-black px-2.5 py-0.5 rounded-lg bg-sky-700 text-white tracking-wider">
-                    ${v.placa || 'SEM PLACA'}
+          <div class="rounded-xl border ${borderClass} p-3 shadow-sm flex flex-col justify-between gap-2 hover:shadow transition">
+            <div class="space-y-1.5">
+              <div class="flex items-center justify-between gap-1.5">
+                <div class="flex items-center gap-1.5 min-w-0">
+                  <span class="font-mono text-[11px] font-black px-2 py-0.5 rounded bg-sky-700 text-white shrink-0">
+                    ${v.placa || 'S/ PLACA'}
                   </span>
-                  <h3 class="text-sm font-extrabold text-slate-900 mt-1">${v.veiculo || 'Veículo não informado'}</h3>
+                  <span class="text-xs font-extrabold text-slate-900 truncate" title="${v.veiculo || ''}">${v.veiculo || 'Veículo'}</span>
                 </div>
                 ${badgeStatus}
               </div>
 
-              <div class="grid grid-cols-2 gap-2 text-xs bg-slate-50 p-3 rounded-xl border border-slate-200/80">
-                <div>
-                  <span class="text-[10px] font-bold text-slate-400 uppercase block">Condutor</span>
+              <div class="grid grid-cols-2 gap-x-2 gap-y-1 text-[11px] bg-slate-50 px-2.5 py-2 rounded-lg border border-slate-200/70">
+                <div class="truncate">
+                  <span class="text-[9px] font-bold text-slate-400 uppercase">Condutor: </span>
                   <span class="font-bold text-slate-800">${v.condutor || '-'}</span>
                 </div>
-                <div>
-                  <span class="text-[10px] font-bold text-slate-400 uppercase block">Destino</span>
+                <div class="truncate">
+                  <span class="text-[9px] font-bold text-slate-400 uppercase">Destino: </span>
                   <span class="font-semibold text-slate-700">${v.destino || '-'}</span>
                 </div>
                 <div>
-                  <span class="text-[10px] font-bold text-slate-400 uppercase block">Início</span>
-                  <span class="font-semibold text-slate-700">${dataIsoParaPtBr(v.data_inicial)} ${hrIni}</span>
+                  <span class="text-[9px] font-bold text-slate-400 uppercase">Saída: </span>
+                  <span class="font-semibold text-slate-700">${hrIni}</span>
                 </div>
                 <div>
-                  <span class="text-[10px] font-bold text-slate-400 uppercase block">Fim</span>
-                  <span class="font-semibold text-slate-700">${v.data_final ? dataIsoParaPtBr(v.data_final) + ' ' + hrFim : 'Em andamento'}</span>
+                  <span class="text-[9px] font-bold text-slate-400 uppercase">Retorno: </span>
+                  <span class="font-semibold text-slate-700">${v.data_final ? hrFim : 'Em rota'}</span>
                 </div>
                 <div>
-                  <span class="text-[10px] font-bold text-slate-400 uppercase block">Km Inicial / Final</span>
-                  <span class="font-mono font-semibold text-slate-700">
-                    ${formatarNumeroBr(v.km_inicial, 0)} → ${v.km_final ? formatarNumeroBr(v.km_final, 0) : '...'}
-                  </span>
+                  <span class="text-[9px] font-bold text-slate-400 uppercase">Km: </span>
+                  <span class="font-mono font-semibold text-slate-700">${formatarNumeroBr(v.km_inicial, 0)}→${v.km_final ? formatarNumeroBr(v.km_final, 0) : '...'}</span>
                 </div>
-                <div>
-                  <span class="text-[10px] font-bold text-slate-400 uppercase block">KM Percorrido</span>
-                  <span class="font-mono font-bold text-emerald-700">
-                    ${aberto ? 'Em rota' : formatarNumeroBr(kmPerc, 1) + ' km'}
-                  </span>
-                </div>
-                <div>
-                  <span class="text-[10px] font-bold text-slate-400 uppercase block">Tempo de Uso</span>
-                  <span class="font-semibold text-slate-700">${v.tempo_de_uso || '-'}</span>
-                </div>
-                <div>
-                  <span class="text-[10px] font-bold text-slate-400 uppercase block">Reg. Viagem</span>
-                  <span class="font-mono font-semibold text-slate-600">${v.registro_de_viagem || '#' + v.id}</span>
+                <div class="text-right">
+                  <span class="text-[9px] font-bold text-slate-400 uppercase">Rodado: </span>
+                  <span class="font-mono font-bold text-emerald-700">${aberto ? '-' : formatarNumeroBr(kmPerc, 1) + ' km'}</span>
                 </div>
               </div>
             </div>
 
             <button type="button" onclick="abrirModalEditarViagem(${v.id}, ${aberto})"
-              class="w-full py-2 px-3 rounded-xl border border-slate-300 bg-white hover:bg-slate-50 text-slate-700 text-xs font-bold transition flex items-center justify-center gap-1.5 cursor-pointer">
-              <i data-lucide="edit-2" class="w-3.5 h-3.5 text-sky-600"></i>
-              ${aberto ? 'Fechar / Editar Viagem' : 'Editar Dados da Viagem'}
+              class="w-full py-1 px-2.5 rounded-lg border border-slate-300 bg-white hover:bg-slate-50 text-slate-700 text-[11px] font-bold transition flex items-center justify-center gap-1 cursor-pointer">
+              <i data-lucide="edit-2" class="w-3 h-3 text-sky-600"></i>
+              ${aberto ? 'Fechar / Editar' : 'Editar'}
             </button>
           </div>
         `;
@@ -1046,7 +1295,7 @@
     }
 
     // =========================================================================
-    // INÍCIO: Modal de Edição / Fechamento de Viagem
+    // INÍCIO: Modal de Edição / Fechamento de Viagem (NO TOPO DA PÁGINA)
     // =========================================================================
     function abrirModalEditarViagem(idViagem, sugerirFechamentoAgora = false) {
       const v = listaViagensFrotas.find(item => Number(item.id) === Number(idViagem));
@@ -1070,7 +1319,11 @@
       document.getElementById('editViagemKmFim').value = (v.km_final !== null && v.km_final !== undefined && Number(v.km_final) > 0) ? v.km_final : '';
 
       recalcularMetricasViagemModal();
-      document.getElementById('modalEditarViagem').classList.remove('hidden');
+      const modal = document.getElementById('modalEditarViagem');
+      modal.classList.remove('hidden');
+      modal.scrollTop = 0;
+      window.scrollTo({ top: 0, behavior: 'smooth' });
+      try { window.parent.scrollTo({ top: 0, behavior: 'smooth' }); } catch (e) { }
       lucide.createIcons();
     }
 
@@ -1177,6 +1430,7 @@
 
         fecharModalEditarViagem();
         atualizarDashboardFrotas();
+        filtrarHistoricoViagens();
       } catch (err) {
         alert('❌ Falha ao atualizar viagem:\n' + err.message);
       } finally {
@@ -1185,60 +1439,363 @@
     }
 
     // =========================================================================
+    // INÍCIO: Pesquisa de Viagens Realizadas
+    // =========================================================================
+    function limparFiltrosPesquisaViagens() {
+      document.getElementById('pesqViagemData').value = '';
+      document.getElementById('pesqViagemPlaca').value = '';
+      document.getElementById('pesqViagemCondutor').value = '';
+      document.getElementById('pesqViagemStatus').value = 'ALL';
+      filtrarHistoricoViagens();
+    }
+
+    function filtrarHistoricoViagens() {
+      const tbody = document.getElementById('tbodyPesquisaViagens');
+      const badgeTotal = document.getElementById('badgeTotalPesquisaViagens');
+      const badgeKm = document.getElementById('badgeKmPesquisaViagens');
+      if (!tbody) return;
+
+      const dtFiltro = document.getElementById('pesqViagemData')?.value || '';
+      const placaFiltro = (document.getElementById('pesqViagemPlaca')?.value || '').trim().toLowerCase();
+      const condutorFiltro = (document.getElementById('pesqViagemCondutor')?.value || '').trim().toLowerCase();
+      const statusFiltro = document.getElementById('pesqViagemStatus')?.value || 'ALL';
+
+      const filtradas = listaViagensFrotas.filter(v => {
+        const aberto = isViagemEmAberto(v);
+        if (statusFiltro === 'CONCLUIDA' && aberto) return false;
+        if (statusFiltro === 'ABERTA' && !aberto) return false;
+
+        if (dtFiltro) {
+          const dtIni = parseDateToYMD(v.data_inicial);
+          const dtFim = parseDateToYMD(v.data_final);
+          if (dtIni !== dtFiltro && dtFim !== dtFiltro) return false;
+        }
+
+        if (placaFiltro) {
+          const p = String(v.placa || '').toLowerCase();
+          const veic = String(v.veiculo || '').toLowerCase();
+          if (!p.includes(placaFiltro) && !veic.includes(placaFiltro)) return false;
+        }
+
+        if (condutorFiltro) {
+          const cond = String(v.condutor || '').toLowerCase();
+          if (!cond.includes(condutorFiltro)) return false;
+        }
+
+        return true;
+      });
+
+      let somaKm = 0;
+      filtradas.forEach(v => {
+        if (!isViagemEmAberto(v)) {
+          const kp = Number(v.km_percorrido) > 0
+            ? Number(v.km_percorrido)
+            : Math.max(0, (Number(v.km_final) || 0) - (Number(v.km_inicial) || 0));
+          somaKm += kp;
+        }
+      });
+
+      if (badgeTotal) badgeTotal.innerText = `${filtradas.length} registro(s)`;
+      if (badgeKm) badgeKm.innerText = `${formatarNumeroBr(somaKm, 1)} km`;
+
+      if (filtradas.length === 0) {
+        tbody.innerHTML = '<tr><td colspan="11" class="text-center py-6 text-slate-400 font-semibold">Nenhuma viagem encontrada para os filtros aplicados.</td></tr>';
+        return;
+      }
+
+      tbody.innerHTML = filtradas.slice(0, 150).map(v => {
+        const aberto = isViagemEmAberto(v);
+        const hrIni = v.hora_inicial ? String(v.hora_inicial).substring(0, 5) : '';
+        const hrFim = v.hora_final ? String(v.hora_final).substring(0, 5) : '';
+        const kmPerc = Number(v.km_percorrido) > 0
+          ? Number(v.km_percorrido)
+          : (!aberto ? Math.max(0, (Number(v.km_final) || 0) - (Number(v.km_inicial) || 0)) : 0);
+
+        const statusBadge = aberto
+          ? '<span class="px-2 py-0.5 rounded-full text-[10px] font-bold bg-amber-100 text-amber-800">Em Aberto</span>'
+          : '<span class="px-2 py-0.5 rounded-full text-[10px] font-bold bg-emerald-100 text-emerald-800">Concluída</span>';
+
+        return `
+          <tr class="hover:bg-slate-50 transition">
+            <td class="py-2 px-2.5">${statusBadge}</td>
+            <td class="py-2 px-2.5 font-mono font-bold text-slate-900">${v.placa || '-'}</td>
+            <td class="py-2 px-2.5 font-medium text-slate-700">${v.veiculo || '-'}</td>
+            <td class="py-2 px-2.5 font-bold text-sky-900">${v.condutor || '-'}</td>
+            <td class="py-2 px-2.5 text-slate-600">${v.destino || '-'}</td>
+            <td class="py-2 px-2.5 whitespace-nowrap">${dataIsoParaPtBr(v.data_inicial)} ${hrIni}</td>
+            <td class="py-2 px-2.5 whitespace-nowrap">${v.data_final ? dataIsoParaPtBr(v.data_final) + ' ' + hrFim : '-'}</td>
+            <td class="py-2 px-2.5 text-right font-mono">${formatarNumeroBr(v.km_inicial, 0)} / ${v.km_final ? formatarNumeroBr(v.km_final, 0) : '...'}</td>
+            <td class="py-2 px-2.5 text-right font-mono font-bold text-emerald-700">${aberto ? '-' : formatarNumeroBr(kmPerc, 1) + ' km'}</td>
+            <td class="py-2 px-2.5 whitespace-nowrap">${v.tempo_de_uso || '-'}</td>
+            <td class="py-2 px-2.5 text-center">
+              <button type="button" onclick="abrirModalEditarViagem(${v.id}, ${aberto})"
+                class="px-2 py-1 rounded bg-sky-50 hover:bg-sky-100 text-sky-700 font-bold text-[10px] border border-sky-200 cursor-pointer">
+                Editar
+              </button>
+            </td>
+          </tr>
+        `;
+      }).join('');
+
+      setTimeout(setStreamlitFrameHeight, 100);
+    }
+
+    // =========================================================================
+    // INÍCIO: Controle de Combustível (tabela controle_combustivel)
+    // =========================================================================
+    function popularDatalistPlacasFrota() {
+      const dl = document.getElementById('listaPlacasFrota');
+      if (!dl) return;
+
+      const mapaPlacas = new Map();
+      (listaVeiculosFrota || []).forEach(f => {
+        const p = String(f.placa || '').trim().toUpperCase();
+        if (p) mapaPlacas.set(p, String(f.descricao || '').trim());
+      });
+      (listaViagensFrotas || []).forEach(v => {
+        const p = String(v.placa || '').trim().toUpperCase();
+        if (p && !mapaPlacas.has(p)) {
+          mapaPlacas.set(p, String(v.veiculo || '').trim());
+        }
+      });
+
+      dl.innerHTML = '';
+      Array.from(mapaPlacas.entries()).sort((a, b) => a[0].localeCompare(b[0])).forEach(([placa, desc]) => {
+        const opt = document.createElement('option');
+        opt.value = placa;
+        opt.label = desc ? `${placa} — ${desc}` : placa;
+        dl.appendChild(opt);
+      });
+    }
+
+    function aoSelecionarPlacaCombustivel() {
+      const placaInput = document.getElementById('combPlaca');
+      const veiculoInput = document.getElementById('combVeiculo');
+      if (!placaInput || !veiculoInput) return;
+
+      const placaDigitada = placaInput.value.trim().toUpperCase();
+      if (!placaDigitada) return;
+
+      const achadoFrota = (listaVeiculosFrota || []).find(f => String(f.placa || '').trim().toUpperCase() === placaDigitada);
+      if (achadoFrota && achadoFrota.descricao) {
+        veiculoInput.value = achadoFrota.descricao;
+        return;
+      }
+
+      const achadoViagem = (listaViagensFrotas || []).find(v => String(v.placa || '').trim().toUpperCase() === placaDigitada && v.veiculo);
+      if (achadoViagem && achadoViagem.veiculo) {
+        veiculoInput.value = achadoViagem.veiculo;
+      }
+    }
+
+    function inicializarFormularioCombustivel() {
+      const editId = document.getElementById('combEditId')?.value;
+      if (editId) return;
+      const dtEl = document.getElementById('combData');
+      if (dtEl && !dtEl.value) dtEl.value = obterDataHojeIsoLocal();
+      const motEl = document.getElementById('combMotorista');
+      if (motEl && !motEl.value && operadorLogado) motEl.value = operadorLogado;
+      popularDatalistPlacasFrota();
+    }
+
+    function limparFormularioCombustivel() {
+      document.getElementById('combEditId').value = '';
+      document.getElementById('formControleCombustivel').reset();
+      document.getElementById('combData').value = obterDataHojeIsoLocal();
+      document.getElementById('combMotorista').value = operadorLogado || '';
+      document.getElementById('badgeModoCombustivel').textContent = 'Modo: Novo Abastecimento';
+      document.getElementById('badgeModoCombustivel').className = 'px-3 py-1 rounded-full text-xs font-bold bg-amber-100 text-amber-800';
+      document.getElementById('btnSalvarCombustivelText').textContent = 'Salvar Abastecimento';
+    }
+
+    function prepararEdicaoCombustivel(id) {
+      const item = (listaCombustivel || []).find(c => Number(c.id) === Number(id));
+      if (!item) return;
+
+      document.getElementById('combEditId').value = item.id;
+      document.getElementById('combData').value = parseDateToYMD(item.data) || obterDataHojeIsoLocal();
+      document.getElementById('combPlaca').value = item.placa || '';
+      document.getElementById('combVeiculo').value = item.veiculo || '';
+      document.getElementById('combCombustivel').value = item.combustivel || 'Gasolina';
+      document.getElementById('combLitros').value = item.litros || '';
+      document.getElementById('combValor').value = item.valor || '';
+      document.getElementById('combMotorista').value = item.motorista || '';
+      document.getElementById('combPosto').value = item.posto_de_abastecimento || '';
+      document.getElementById('combTipo').value = item.tipo || 'Abastecimento';
+      document.getElementById('combObservacao').value = item.observacao || '';
+
+      document.getElementById('badgeModoCombustivel').textContent = `Editando Registro #${item.id}`;
+      document.getElementById('badgeModoCombustivel').className = 'px-3 py-1 rounded-full text-xs font-bold bg-blue-100 text-blue-800';
+      document.getElementById('btnSalvarCombustivelText').textContent = 'Atualizar Abastecimento';
+      window.scrollTo({ top: 0, behavior: 'smooth' });
+    }
+
+    async function salvarCombustivel(e) {
+      e.preventDefault();
+
+      const idRaw = document.getElementById('combEditId').value.trim();
+      const isEdicao = Boolean(idRaw);
+
+      const payload = {
+        acao: isEdicao ? 'editar_combustivel' : 'inserir_combustivel',
+        id: isEdicao ? Number(idRaw) : null,
+        data: document.getElementById('combData').value,
+        placa: document.getElementById('combPlaca').value.trim().toUpperCase(),
+        veiculo: document.getElementById('combVeiculo').value.trim(),
+        combustivel: document.getElementById('combCombustivel').value,
+        litros: parseFloat(document.getElementById('combLitros').value) || 0,
+        valor: parseFloat(document.getElementById('combValor').value) || 0,
+        motorista: document.getElementById('combMotorista').value.trim(),
+        posto_de_abastecimento: document.getElementById('combPosto').value.trim(),
+        tipo: document.getElementById('combTipo').value,
+        observacao: document.getElementById('combObservacao').value.trim()
+      };
+
+      const btn = document.getElementById('btnSalvarCombustivel');
+      if (btn) btn.disabled = true;
+
+      try {
+        const res = await fetch(BACKEND_API_URL, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json; charset=utf-8' },
+          body: new Blob([JSON.stringify(payload)], { type: 'application/json; charset=utf-8' })
+        });
+        const data = await res.json();
+        if (!res.ok || data.status !== 'success') {
+          throw new Error(data.detail || data.message || 'Falha ao salvar abastecimento.');
+        }
+
+        if (Array.isArray(data.combustivel)) {
+          listaCombustivel = data.combustivel;
+          dadosFrotas.combustivel = data.combustivel;
+        } else if (isEdicao) {
+          const idx = listaCombustivel.findIndex(x => Number(x.id) === Number(idRaw));
+          if (idx !== -1) listaCombustivel[idx] = { ...listaCombustivel[idx], ...payload };
+        } else {
+          listaCombustivel.unshift({ id: data.id || Date.now(), ...payload });
+        }
+
+        limparFormularioCombustivel();
+        renderizarTabelaCombustivel();
+        alert(data.message || 'Abastecimento salvo com sucesso!');
+      } catch (err) {
+        alert('❌ Erro ao salvar abastecimento:\n' + err.message);
+      } finally {
+        if (btn) btn.disabled = false;
+      }
+    }
+
+    async function excluirCombustivel(id) {
+      if (!confirm(`Deseja realmente excluir o abastecimento #${id}?`)) return;
+
+      try {
+        const res = await fetch(BACKEND_API_URL, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json; charset=utf-8' },
+          body: new Blob([JSON.stringify({ acao: 'excluir_combustivel', id: Number(id) })], { type: 'application/json; charset=utf-8' })
+        });
+        const data = await res.json();
+        if (!res.ok || data.status !== 'success') {
+          throw new Error(data.detail || data.message || 'Falha ao excluir abastecimento.');
+        }
+
+        listaCombustivel = listaCombustivel.filter(x => Number(x.id) !== Number(id));
+        dadosFrotas.combustivel = listaCombustivel;
+        limparFormularioCombustivel();
+        renderizarTabelaCombustivel();
+      } catch (err) {
+        alert('❌ Erro ao excluir abastecimento:\n' + err.message);
+      }
+    }
+
+    function renderizarTabelaCombustivel() {
+      const tbody = document.getElementById('tbodyCombustivel');
+      const contador = document.getElementById('contadorCombustivel');
+      if (!tbody) return;
+
+      const termo = (document.getElementById('searchCombustivelLista')?.value || '').trim().toLowerCase();
+
+      const ordenados = [...(listaCombustivel || [])].sort((a, b) => {
+        const dA = parseDateToYMD(a.data);
+        const dB = parseDateToYMD(b.data);
+        if (dA !== dB) return dB.localeCompare(dA);
+        return (Number(b.id) || 0) - (Number(a.id) || 0);
+      });
+
+      const filtrados = termo
+        ? ordenados.filter(c => Object.values(c).some(v => String(v || '').toLowerCase().includes(termo)))
+        : ordenados;
+
+      if (contador) contador.textContent = `${filtrados.length} registro(s)`;
+
+      if (filtrados.length === 0) {
+        tbody.innerHTML = '<tr><td colspan="11" class="py-6 text-center text-slate-400 font-semibold">Nenhum abastecimento lançado.</td></tr>';
+        return;
+      }
+
+      tbody.innerHTML = filtrados.map(c => `
+        <tr class="hover:bg-slate-50 transition">
+          <td class="py-2 px-3 whitespace-nowrap">${dataIsoParaPtBr(c.data)}</td>
+          <td class="py-2 px-3 font-mono font-bold text-slate-900">${c.placa || '-'}</td>
+          <td class="py-2 px-3 font-medium text-slate-700">${c.veiculo || '-'}</td>
+          <td class="py-2 px-3">${c.combustivel || '-'}</td>
+          <td class="py-2 px-3 text-right font-mono">${formatarNumeroBr(c.litros, 3)} L</td>
+          <td class="py-2 px-3 text-right font-mono font-bold text-emerald-700">${formatCurrency(c.valor)}</td>
+          <td class="py-2 px-3 font-semibold text-slate-800">${c.motorista || '-'}</td>
+          <td class="py-2 px-3 text-slate-600">${c.posto_de_abastecimento || '-'}</td>
+          <td class="py-2 px-3 text-slate-600">${c.tipo || '-'}</td>
+          <td class="py-2 px-3 text-slate-500 max-w-[160px] truncate" title="${c.observacao || ''}">${c.observacao || '-'}</td>
+          <td class="py-2 px-3 text-right whitespace-nowrap space-x-1">
+            <button type="button" onclick="prepararEdicaoCombustivel(${c.id})"
+              class="px-2 py-1 rounded bg-blue-50 text-blue-700 hover:bg-blue-100 font-bold text-[10px] cursor-pointer">
+              Editar
+            </button>
+            <button type="button" onclick="excluirCombustivel(${c.id})"
+              class="px-2 py-1 rounded bg-rose-50 text-rose-700 hover:bg-rose-100 font-bold text-[10px] cursor-pointer">
+              Excluir
+            </button>
+          </td>
+        </tr>
+      `).join('');
+
+      setTimeout(setStreamlitFrameHeight, 100);
+    }
+
+    // =========================================================================
     // INÍCIO: Sincronização em Tempo Real
     // =========================================================================
     let syncEmAndamento = false;
     let assinaturaViagensAtual = '';
 
-    async function buscarSyncDiretoSupabase() {
-      const sbUrl = window.__SUPABASE_URL || "https://asptoykwjnpxwvnixslw.supabase.co";
-      const sbKey = window.__SUPABASE_ANON_KEY || "";
-      if (!sbUrl || !sbKey) return null;
-
-      const endpoint = `${sbUrl}/rest/v1/controle_uso?select=*&order=id.desc`;
-
-      const resp = await _originalFetch(endpoint, {
-        method: 'GET',
-        headers: {
-          'apikey': sbKey,
-          'Authorization': 'Bearer ' + sbKey,
-          'Accept': 'application/json'
-        },
-        cache: 'no-store'
-      });
-
-      if (!resp.ok) return null;
-      const rows = await resp.json();
-      return { status: 'success', viagens: rows || [] };
-    }
-
-    async function sincronizarViagensSilencioso(forcarRender = false) {
+    async function sincronizarDadosSilencioso(forcarRender = false) {
       if (!operadorLogado || syncEmAndamento) return;
       syncEmAndamento = true;
 
       try {
-        let resultado = null;
-        if (!forcarRender) {
-          resultado = await buscarSyncDiretoSupabase();
-          if (!resultado) return;
-        } else {
-          const resp = await fetch('/api/sync?t=' + Date.now(), {
-            method: 'GET',
-            headers: { 'Accept': 'application/json' },
-            cache: 'no-store'
-          });
-          if (!resp.ok) return;
-          resultado = await resp.json();
-        }
-
+        const resp = await fetch('/api/sync?t=' + Date.now(), {
+          method: 'GET',
+          headers: { 'Accept': 'application/json' },
+          cache: 'no-store'
+        });
+        if (!resp.ok) return;
+        const resultado = await resp.json();
         if (!resultado || resultado.status !== 'success') return;
 
         const novasViagens = resultado.viagens || [];
-        const novaAssinatura = JSON.stringify(novasViagens);
+        const novaAssinatura = JSON.stringify(novasViagens) + JSON.stringify(resultado.combustivel || []);
+
         if (forcarRender || novaAssinatura !== assinaturaViagensAtual) {
           assinaturaViagensAtual = novaAssinatura;
           dadosFrotas.viagens = novasViagens;
           listaViagensFrotas = novasViagens;
+          if (Array.isArray(resultado.frota)) {
+            listaVeiculosFrota = resultado.frota;
+            popularDatalistPlacasFrota();
+          }
+          if (Array.isArray(resultado.combustivel)) {
+            listaCombustivel = resultado.combustivel;
+            dadosFrotas.combustivel = resultado.combustivel;
+          }
           if (Array.isArray(resultado.usuarios)) {
             dadosFrotas.usuarios = resultado.usuarios;
           }
@@ -1247,6 +1804,8 @@
             popularSelectNivelAcesso();
           }
           atualizarDashboardFrotas();
+          filtrarHistoricoViagens();
+          renderizarTabelaCombustivel();
           renderizarTabelaUsuarios();
         }
       } catch (e) {
@@ -1256,7 +1815,7 @@
     }
 
     async function executarRefresh() {
-      await sincronizarViagensSilencioso(true);
+      await sincronizarDadosSilencioso(true);
     }
 
     if (window.__timerSyncFrotasPrincipal) {
@@ -1264,9 +1823,9 @@
     }
     window.__timerSyncFrotasPrincipal = setInterval(() => {
       if (document.visibilityState === 'visible' && operadorLogado) {
-        sincronizarViagensSilencioso(false);
+        sincronizarDadosSilencioso(false);
       }
-    }, 15000);
+    }, 20000);
 
     // =========================================================================
     // INÍCIO: CRUD de Usuários (usuario_frota) + Nível de Acesso (frota.local_pernoite)
@@ -1283,9 +1842,7 @@
         const s = String(loc || '').trim();
         if (s) opcoesSet.add(s);
       });
-      if (valorAtual) {
-        opcoesSet.add(valorAtual);
-      }
+      if (valorAtual) opcoesSet.add(valorAtual);
 
       selectAcesso.innerHTML = '<option value="" disabled>Selecione o nível de acesso...</option>';
       Array.from(opcoesSet).forEach(opcao => {
@@ -1390,13 +1947,13 @@
 
         return `
           <tr class="hover:bg-slate-50 transition">
-            <td class="py-3 px-4 font-semibold text-slate-800">${nome}</td>
-            <td class="py-3 px-4 font-mono font-bold text-amber-800">${usuario}</td>
-            <td class="py-3 px-4 font-mono text-slate-500">${'•'.repeat(Math.max(4, senha.length))}</td>
-            <td class="py-3 px-4">
-              <span class="px-2.5 py-1 rounded-full text-[11px] font-bold ${badgeAcesso}">${acesso}</span>
+            <td class="py-2.5 px-4 font-semibold text-slate-800">${nome}</td>
+            <td class="py-2.5 px-4 font-mono font-bold text-amber-800">${usuario}</td>
+            <td class="py-2.5 px-4 font-mono text-slate-500">${'•'.repeat(Math.max(4, senha.length))}</td>
+            <td class="py-2.5 px-4">
+              <span class="px-2.5 py-0.5 rounded-full text-[11px] font-bold ${badgeAcesso}">${acesso}</span>
             </td>
-            <td class="py-3 px-4 text-right space-x-2">
+            <td class="py-2.5 px-4 text-right space-x-2">
               <button type="button" onclick="prepararEdicaoUsuario(${idx})" class="px-2.5 py-1 rounded-lg bg-blue-50 text-blue-700 hover:bg-blue-100 font-bold cursor-pointer">
                 Editar
               </button>
@@ -1464,21 +2021,23 @@
       try {
         const res = await fetch(BACKEND_API_URL, {
           method: 'POST',
-          headers: {'Content-Type': 'application/json; charset=utf-8'},
-          body: new Blob([JSON.stringify(payload)], {type: 'application/json; charset=utf-8'})
+          headers: { 'Content-Type': 'application/json; charset=utf-8' },
+          body: new Blob([JSON.stringify(payload)], { type: 'application/json; charset=utf-8' })
         });
         const data = await res.json();
         if (!res.ok || data.status !== 'success') {
           throw new Error(data.detail || data.message || 'Falha ao salvar usuário.');
         }
 
-        if (isEdicao) {
+        if (Array.isArray(data.usuarios)) {
+          dadosFrotas.usuarios = data.usuarios;
+        } else if (isEdicao) {
           const idx = dadosFrotas.usuarios.findIndex(x => (id && String(x.id) === String(id)) || (x.usuario || '').toLowerCase() === usuarioOriginal);
           if (idx !== -1) {
-            dadosFrotas.usuarios[idx] = {...dadosFrotas.usuarios[idx], nome, usuario, senha, acesso};
+            dadosFrotas.usuarios[idx] = { ...dadosFrotas.usuarios[idx], nome, usuario, senha, acesso };
           }
         } else {
-          dadosFrotas.usuarios.push({nome, usuario, senha, acesso});
+          dadosFrotas.usuarios.push({ nome, usuario, senha, acesso });
         }
 
         limparFormularioUsuario();
@@ -1510,8 +2069,8 @@
         };
         const res = await fetch(BACKEND_API_URL, {
           method: 'POST',
-          headers: {'Content-Type': 'application/json; charset=utf-8'},
-          body: new Blob([JSON.stringify(payload)], {type: 'application/json; charset=utf-8'})
+          headers: { 'Content-Type': 'application/json; charset=utf-8' },
+          body: new Blob([JSON.stringify(payload)], { type: 'application/json; charset=utf-8' })
         });
         const data = await res.json();
         if (!res.ok || data.status !== 'success') {
@@ -1548,8 +2107,10 @@
 
         dadosFrotas = args.dados_frotas_b64 ? decodificarBase64Utf8(args.dados_frotas_b64) : {};
         listaViagensFrotas = Array.isArray(dadosFrotas.viagens) ? dadosFrotas.viagens : [];
+        listaVeiculosFrota = Array.isArray(dadosFrotas.frota) ? dadosFrotas.frota : [];
         listaLocaisPernoite = Array.isArray(dadosFrotas.locais_pernoite) ? dadosFrotas.locais_pernoite : [];
-        assinaturaViagensAtual = JSON.stringify(listaViagensFrotas);
+        listaCombustivel = Array.isArray(dadosFrotas.combustivel) ? dadosFrotas.combustivel : [];
+        assinaturaViagensAtual = JSON.stringify(listaViagensFrotas) + JSON.stringify(listaCombustivel);
 
         const inputDataDia = document.getElementById('filterDataCarrosDia');
         if (inputDataDia && !inputDataDia.value) {
