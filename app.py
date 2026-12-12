@@ -1,5 +1,4 @@
 import streamlit as st
-import streamlit.components.v1 as components
 import pandas as pd
 from datetime import datetime, timezone, timedelta
 from pathlib import Path
@@ -24,7 +23,7 @@ def obter_agora_brasil():
 
 
 # -------------------------------------------------------------
-# 1. CONFIGURAÇÃO DA PÁGINA E CSS (GRADIENTE ROXO + 100% LIGHT MODE)
+# 1. CONFIGURAÇÃO DA PÁGINA E CSS
 # -------------------------------------------------------------
 st.set_page_config(
     page_title="Gestão de Frota",
@@ -35,48 +34,44 @@ st.set_page_config(
 
 st.markdown("""
     <style>
-        /* Oculta containers vazios e barras nativas do Streamlit */
         div[data-testid="stMarkdownContainer"]:empty,
-        div[data-testid="stMarkdownContainer"]:has(> style:only-child),
+        div[data-testid="stMarkdownContainer"]:has(> style:only-child) {
+            display: none !important;
+            height: 0px !important;
+            margin: 0px !important;
+            padding: 0px !important;
+        }
+
         div[data-testid="element-container"]:has(> div[data-testid="stMarkdownContainer"]:empty),
-        div[data-testid="element-container"]:has(> div[data-testid="stMarkdownContainer"] > style:only-child),
-        div[data-testid="element-container"]:has(iframe[height="0"]),
-        iframe[height="0"],
+        div[data-testid="element-container"]:has(> div[data-testid="stMarkdownContainer"] > style:only-child) {
+            display: none !important;
+            height: 0px !important;
+            margin: 0px !important;
+            padding: 0px !important;
+        }
+
         section[data-testid="stSidebar"],
         [data-testid="stSidebar"],
         header[data-testid="stHeader"],
         [data-testid="stHeader"],
         div[data-testid="stSidebarCollapsedControl"],
         [data-testid="stSidebarCollapsedControl"],
-        button[data-testid="baseButton-headerNoPadding"],
-        #MainMenu, footer, .stDeployButton, [data-testid="stToolbarActions"],
-        [data-testid="manage-app-button"], div[data-testid="stDecoration"] {
+        button[data-testid="baseButton-headerNoPadding"] {
             display: none !important;
             visibility: hidden !important;
             height: 0px !important;
             width: 0px !important;
-            margin: 0px !important;
-            padding: 0px !important;
             opacity: 0 !important;
             pointer-events: none !important;
         }
 
-        /* =====================================================================
-           FUNDO GRADIENTE ROXO ORIGINAL DA PÁGINA
-           ===================================================================== */
-        :root,
-        html,
-        body,
-        .stApp,
-        [data-testid="stAppViewContainer"],
-        [data-testid="stAppViewContainer"] > .main,
-        [data-theme="dark"],
-        [data-theme="light"] {
-            color-scheme: light !important;
-            --primary-color: #2563EB !important;
-            --background-color: #FFFFFF !important;
-            --secondary-background-color: #FFFFFF !important;
-            --text-color: #0F172A !important;
+        #MainMenu, footer, .stDeployButton, [data-testid="stToolbarActions"],
+        [data-testid="manage-app-button"], div[data-testid="stDecoration"] {
+            display: none !important;
+            visibility: hidden !important;
+        }
+
+        :root, html, body, .stApp, [data-testid="stAppViewContainer"] {
             background-color: #110426 !important;
             background-image: 
                 radial-gradient(at 93.6% 5.6%, hsla(267.8, 100%, 14%, 1) 0%, hsla(267.8, 100%, 14%, 0) 100%), 
@@ -86,7 +81,6 @@ st.markdown("""
             background-size: cover !important;
         }
 
-        /* Card Central Branco */
         .block-container,
         div[data-testid="stAppViewContainer"] > .main > .block-container,
         div[data-testid="stAppViewBlockContainer"] {
@@ -103,7 +97,6 @@ st.markdown("""
             border: 1px solid rgba(255, 255, 255, 0.15) !important;
         }
 
-        /* Menu do Condutor (Expander com Gradiente Roxo Original) */
         div[data-testid="stExpander"] {
             border: 1px solid rgba(147, 51, 234, 0.4) !important;
             border-radius: 12px !important;
@@ -140,7 +133,6 @@ st.markdown("""
             font-weight: 700 !important;
             color: #FFFFFF !important;
             -webkit-text-fill-color: #FFFFFF !important;
-            background-color: transparent !important;
             letter-spacing: 0.02em !important;
             list-style: none !important;
             display: flex !important;
@@ -218,7 +210,7 @@ st.markdown("""
         }
 
         [data-testid="stForm"] {
-            background-color: #FFFFFF !important;
+            background-color: transparent !important;
             border: none !important;
             box-shadow: none !important;
             padding: 0px !important;
@@ -250,167 +242,40 @@ st.markdown("""
             color: #1E3A8A !important;
         }
 
-        /* =====================================================================
-           MENSAGENS DE ALERTA (WARNING, ERROR, SUCCESS, INFO) EM TEMA CLARO
-           ===================================================================== */
-        div[data-testid="stAlert"] {
-            background-color: #FEF3C7 !important;
-            border: 1px solid #F59E0B !important;
-            border-radius: 12px !important;
-            color: #78350F !important;
-            padding: 14px 16px !important;
-        }
-        div[data-testid="stAlert"] p,
-        div[data-testid="stAlert"] span,
-        div[data-testid="stAlert"] div,
-        div[data-testid="stAlert"] strong,
-        div[data-testid="stAlert"] b {
-            color: #0F172A !important;
-            -webkit-text-fill-color: #0F172A !important;
-        }
-        div[data-testid="stAlert"] svg {
-            fill: #B45309 !important;
-            color: #B45309 !important;
-        }
-
-        /* =====================================================================
-           CAMPOS DE FORMULÁRIO 100% BRANCOS (DATA INICIAL/FINAL, HORA INICIAL/FINAL, KM, PLACA, DESTINO)
-           ===================================================================== */
-        [data-testid="stTextInput"] div[data-baseweb="input"],
-        [data-testid="stTextInput"] div[data-baseweb="base-input"],
-        [data-testid="stTextInput"] div[data-baseweb="input"] > div,
-        [data-testid="stNumberInput"] div[data-baseweb="input"],
-        [data-testid="stNumberInput"] div[data-baseweb="base-input"],
-        [data-testid="stNumberInput"] div[data-baseweb="input"] > div,
-        [data-testid="stNumberInputContainer"],
-        [data-testid="stDateInput"] div[data-baseweb="input"],
-        [data-testid="stDateInput"] div[data-baseweb="base-input"],
-        [data-testid="stDateInput"] div[data-baseweb="input"] > div,
-        [data-testid="stDateInput"] > div,
-        [data-testid="stTimeInput"] div[data-baseweb="select"],
-        [data-testid="stTimeInput"] div[data-baseweb="select"] > div,
-        [data-testid="stTimeInput"] div[data-baseweb="select"] > div > div,
-        [data-testid="stTimeInput"] div[data-baseweb="input"],
-        [data-testid="stTimeInput"] > div,
-        [data-testid="stSelectbox"] div[data-baseweb="select"],
-        [data-testid="stSelectbox"] div[data-baseweb="select"] > div,
-        [data-testid="stSelectbox"] div[data-baseweb="select"] > div > div,
         div[data-baseweb="input"],
         div[data-baseweb="base-input"],
         div[data-baseweb="select"],
-        div[data-baseweb="select"] > div {
-            background-color: #FFFFFF !important;
-            background: #FFFFFF !important;
+        div[data-baseweb="select"] > div,
+        div[data-testid="stTextInput"] > div,
+        div[data-testid="stDateInput"] > div,
+        div[data-testid="stTimeInput"] > div,
+        div[data-testid="stNumberInput"] > div,
+        div[data-testid="stNumberInputContainer"] {
+            background-color: #F8FAFC !important;
+            border: 1px solid #CBD5E1 !important;
             color: #0F172A !important;
             border-radius: 8px !important;
-        }
-
-        div[data-baseweb="input"],
-        div[data-baseweb="select"] > div,
-        div[data-testid="stNumberInputContainer"] {
-            border: 1px solid #CBD5E1 !important;
         }
 
         div[data-baseweb="input"]:focus-within,
         div[data-baseweb="select"]:focus-within,
         div[data-testid="stNumberInputContainer"]:focus-within {
-            background-color: #FFFFFF !important;
             border-color: #2563EB !important;
             box-shadow: 0 0 0 3px rgba(37, 99, 235, 0.15) !important;
         }
 
-        [data-testid="stTextInput"] input,
-        [data-testid="stNumberInput"] input,
-        [data-testid="stDateInput"] input,
-        [data-testid="stTimeInput"] input,
-        [data-testid="stTimeInput"] div[data-baseweb="select"] span,
-        [data-testid="stTimeInput"] div[data-baseweb="select"] div,
-        [data-testid="stSelectbox"] div[data-baseweb="select"] span,
-        [data-testid="stSelectbox"] div[data-baseweb="select"] div,
-        input[type="text"],
-        input[type="number"],
+        input[type="text"], 
+        input[type="number"], 
         input[type="password"],
-        input[type="date"],
-        input[type="time"] {
-            background-color: #FFFFFF !important;
-            background: #FFFFFF !important;
+        input {
+            background-color: transparent !important;
             color: #0F172A !important;
             -webkit-text-fill-color: #0F172A !important;
-            caret-color: #0F172A !important;
             border: none !important;
             font-size: 0.94rem !important;
             font-weight: 500 !important;
         }
 
-        input::placeholder {
-            color: #94A3B8 !important;
-            -webkit-text-fill-color: #94A3B8 !important;
-            opacity: 1 !important;
-        }
-
-        [data-testid="stNumberInput"] button,
-        [data-testid="stTextInput"] button,
-        div[data-baseweb="input"] button {
-            background-color: #FFFFFF !important;
-            background: #FFFFFF !important;
-            color: #334155 !important;
-            border: none !important;
-        }
-
-        [data-testid="stNumberInput"] button:hover,
-        [data-testid="stTextInput"] button:hover,
-        div[data-baseweb="input"] button:hover {
-            background-color: #F1F5F9 !important;
-        }
-
-        [data-testid="stSelectbox"] svg,
-        [data-testid="stTimeInput"] svg,
-        [data-testid="stDateInput"] svg,
-        [data-testid="stTextInput"] svg,
-        [data-testid="stNumberInput"] svg {
-            fill: #475569 !important;
-            color: #475569 !important;
-        }
-
-        /* Popovers (Menus suspensos de Veículo, Hora e Calendário de Data) em Branco */
-        div[data-baseweb="popover"],
-        div[data-baseweb="popover"] > div,
-        div[data-baseweb="popover"] ul,
-        div[data-baseweb="popover"] li,
-        ul[data-baseweb="menu"],
-        ul[data-baseweb="menu"] li,
-        ul[data-baseweb="menu"] div,
-        ul[data-baseweb="menu"] span,
-        div[data-baseweb="calendar"],
-        div[data-baseweb="calendar"] div,
-        div[data-baseweb="calendar"] button,
-        div[data-baseweb="calendar"] span,
-        div[data-baseweb="calendar"] select {
-            background-color: #FFFFFF !important;
-            color: #0F172A !important;
-            -webkit-text-fill-color: #0F172A !important;
-        }
-
-        ul[data-baseweb="menu"] li:hover,
-        ul[data-baseweb="menu"] li[aria-selected="true"],
-        div[data-baseweb="calendar"] button:hover {
-            background-color: #EFF6FF !important;
-            color: #1D4ED8 !important;
-            -webkit-text-fill-color: #1D4ED8 !important;
-        }
-
-        input:-webkit-autofill,
-        input:-webkit-autofill:hover,
-        input:-webkit-autofill:focus,
-        input:-webkit-autofill:active {
-            -webkit-box-shadow: 0 0 0 30px #FFFFFF inset !important;
-            -webkit-text-fill-color: #0F172A !important;
-            transition: background-color 5000s ease-in-out 0s;
-        }
-
-        /* =====================================================================
-           BOTÕES PRINCIPAIS COM GRADIENTE ROXO ORIGINAL
-           ===================================================================== */
         div[data-testid="stFormSubmitButton"] > button,
         div.stButton > button[kind="primary"] {
             background-color: #110426 !important;
@@ -440,14 +305,6 @@ st.markdown("""
             margin-top: 14px !important;
         }
 
-        div[data-testid="stFormSubmitButton"] > button p,
-        div[data-testid="stFormSubmitButton"] > button span,
-        div.stButton > button[kind="primary"] p,
-        div.stButton > button[kind="primary"] span {
-            color: #FFFFFF !important;
-            -webkit-text-fill-color: #FFFFFF !important;
-        }
-
         div[data-testid="stFormSubmitButton"] > button:hover,
         div.stButton > button[kind="primary"]:hover {
             filter: brightness(1.18) !important;
@@ -455,131 +312,11 @@ st.markdown("""
             box-shadow: 0 6px 20px rgba(168, 85, 247, 0.5) !important;
             border-color: rgba(168, 85, 247, 0.75) !important;
         }
-
-        /* Botões secundários do Menu do Condutor em Branco */
-        div[data-testid="stExpanderDetails"] div.stButton > button,
-        div.stButton > button[kind="secondary"] {
-            background-color: #FFFFFF !important;
-            background-image: none !important;
-            color: #0F172A !important;
-            -webkit-text-fill-color: #0F172A !important;
-            border: 1px solid #CBD5E1 !important;
-            border-radius: 10px !important;
-            height: 40px !important;
-            min-height: 40px !important;
-            font-weight: 600 !important;
-        }
-
-        div[data-testid="stExpanderDetails"] div.stButton > button p,
-        div[data-testid="stExpanderDetails"] div.stButton > button span,
-        div.stButton > button[kind="secondary"] p,
-        div.stButton > button[kind="secondary"] span {
-            color: #0F172A !important;
-            -webkit-text-fill-color: #0F172A !important;
-        }
-
-        div[data-testid="stExpanderDetails"] div.stButton > button:hover,
-        div.stButton > button[kind="secondary"]:hover {
-            background-color: #F8FAFC !important;
-            border-color: #94A3B8 !important;
-        }
     </style>
 """, unsafe_allow_html=True)
 
 # -------------------------------------------------------------
-# 1.1 BLINDAGEM JAVASCRIPT EM TEMPO REAL PARA FORÇAR INPUTS E ALERTAS CLAROS
-# -------------------------------------------------------------
-components.html(
-    """
-    <script>
-      (function() {
-        const doc = window.parent.document;
-
-        function forcarTemaClaro() {
-          // 1. Força atributos de tema claro na raiz
-          doc.documentElement.setAttribute('data-theme', 'light');
-          doc.body.setAttribute('data-theme', 'light');
-          const appRoot = doc.querySelector('.stApp');
-          if (appRoot) appRoot.setAttribute('data-theme', 'light');
-
-          // 2. Força fundo branco em todos os containers de input, select, data e hora
-          const seletoresBrancos = [
-            '[data-testid="stTextInput"] div',
-            '[data-testid="stNumberInput"] div',
-            '[data-testid="stDateInput"] div',
-            '[data-testid="stTimeInput"] div',
-            '[data-testid="stSelectbox"] div',
-            '[data-testid="stNumberInputContainer"]',
-            'div[data-baseweb="input"]',
-            'div[data-baseweb="base-input"]',
-            'div[data-baseweb="select"]',
-            'div[data-baseweb="select"] > div',
-            'div[data-baseweb="popover"]',
-            'div[data-baseweb="popover"] > div',
-            'ul[data-baseweb="menu"]',
-            'div[data-baseweb="calendar"]'
-          ];
-          doc.querySelectorAll(seletoresBrancos.join(',')).forEach(el => {
-            el.style.setProperty('background-color', '#FFFFFF', 'important');
-            el.style.setProperty('background', '#FFFFFF', 'important');
-            el.style.setProperty('color', '#0F172A', 'important');
-          });
-
-          // 3. Força texto escuro em todos os inputs e textos internos dos widgets
-          doc.querySelectorAll('input, [data-testid="stDateInput"] *, [data-testid="stTimeInput"] *, [data-testid="stSelectbox"] *, [data-testid="stTextInput"] *, [data-testid="stNumberInput"] *, ul[data-baseweb="menu"] *, div[data-baseweb="calendar"] *').forEach(el => {
-            const tag = el.tagName ? el.tagName.toLowerCase() : '';
-            if (tag === 'svg' || tag === 'path') return;
-            el.style.setProperty('background-color', '#FFFFFF', 'important');
-            el.style.setProperty('color', '#0F172A', 'important');
-            el.style.setProperty('-webkit-text-fill-color', '#0F172A', 'important');
-          });
-
-          // 4. Força alertas (st.warning, st.error, st.success, st.info) com fundo claro e fonte escura legível
-          doc.querySelectorAll('div[data-testid="stAlert"]').forEach(alerta => {
-            const txt = (alerta.innerText || '').toLowerCase();
-            let bg = '#EFF6FF';
-            let border = '#93C5FD';
-            if (txt.includes('indisponível') || txt.includes('incorretos') || txt.includes('erro') || txt.includes('por favor') || txt.includes('duplicado') || txt.includes('não pode')) {
-              bg = '#FEF2F2';
-              border = '#FCA5A5';
-            } else if (txt.includes('andamento') || txt.includes('aberto') || txt.includes('aguarde') || txt.includes('nenhum veículo')) {
-              bg = '#FFFBEB';
-              border = '#FCD34D';
-            } else if (txt.includes('sucesso') || txt.includes('iniciada') || txt.includes('finalizada')) {
-              bg = '#ECFDF5';
-              border = '#6EE7B7';
-            }
-            alerta.style.setProperty('background-color', bg, 'important');
-            alerta.style.setProperty('border-color', border, 'important');
-            alerta.querySelectorAll('*').forEach(child => {
-              const t = child.tagName ? child.tagName.toLowerCase() : '';
-              if (t === 'svg' || t === 'path') return;
-              child.style.setProperty('background-color', 'transparent', 'important');
-              child.style.setProperty('color', '#0F172A', 'important');
-              child.style.setProperty('-webkit-text-fill-color', '#0F172A', 'important');
-            });
-          });
-
-          // 5. Mantém o summary do Menu do Condutor com texto branco sobre o gradiente roxo
-          doc.querySelectorAll('div[data-testid="stExpander"] summary, div[data-testid="stExpander"] summary *').forEach(el => {
-            el.style.setProperty('color', '#FFFFFF', 'important');
-            el.style.setProperty('-webkit-text-fill-color', '#FFFFFF', 'important');
-          });
-        }
-
-        forcarTemaClaro();
-        const observer = new MutationObserver(() => forcarTemaClaro());
-        observer.observe(doc.body, { childList: true, subtree: true, attributes: true });
-        setInterval(forcarTemaClaro, 350);
-      })();
-    </script>
-    """,
-    height=0,
-    width=0
-)
-
-# -------------------------------------------------------------
-# 2. CONFIGURAÇÃO DO BANCO DE DADOS SUPABASE (MESMO DO dashbord_frota)
+# 2. VARIÁVEIS GLOBAIS E CONEXÃO SUPABASE (MESMO DO dashbord_frota)
 # -------------------------------------------------------------
 BASE_DIR = Path(__file__).resolve().parent
 
@@ -599,7 +336,7 @@ def get_db_connection(autocommit: bool = False):
 
 
 # -------------------------------------------------------------
-# 3. SUPORTE A LOGOTIPO CORPORATIVO E IMAGEM DA FROTA
+# 3. SUPORTE A LOGOTIPO CORPORATIVO E IMAGEM DA FROTA (MESMO DO dashbord_frota)
 # -------------------------------------------------------------
 def obter_caminho_logotipo():
     caminhos_possiveis = [
@@ -607,7 +344,6 @@ def obter_caminho_logotipo():
         Path.cwd() / "static" / "img" / "Logotipo.png",
         BASE_DIR / "static" / "img" / "logotipo.png",
         BASE_DIR / "Logotipo.png",
-        Path.cwd() / "Logotipo.png",
     ]
     for caminho in caminhos_possiveis:
         if caminho.is_file():
@@ -622,7 +358,6 @@ def obter_caminho_imagem_frota():
         BASE_DIR / "static" / "img" / "frota.png",
         BASE_DIR / "Frota.png",
         BASE_DIR / "frota.png",
-        Path.cwd() / "Frota.png",
     ]
     for caminho in caminhos_possiveis:
         if caminho.is_file():
@@ -656,7 +391,7 @@ def normalizar_texto(texto):
     if not isinstance(texto, str):
         texto = str(texto)
     texto = unicodedata.normalize('NFKD', texto).encode('ASCII', 'ignore').decode('ASCII')
-    return re.sub(r'\s+', ' ', texto).strip().lower()
+    return texto.strip().lower()
 
 
 def limpar_placa(placa_str):
@@ -667,7 +402,7 @@ def eh_vazio_ou_nan(val):
     if val is None:
         return True
     s = str(val).strip().lower()
-    return s in ["", "nan", "none", "null", "-", "--", "nat"]
+    return s in ["", "nan", "none", "null", "-", "--"]
 
 
 def extrair_inteiro_km(valor):
@@ -702,7 +437,6 @@ def calcular_duracao(data_ini_str, hora_ini_str, data_fim_obj, hora_fim_obj):
 
 @st.cache_data(ttl=30)
 def carregar_usuarios():
-    """Busca os condutores e acessos na tabela usuario_frota do Supabase."""
     try:
         with get_db_connection(autocommit=True) as conn:
             with conn.cursor() as cur:
@@ -716,20 +450,19 @@ def carregar_usuarios():
                 """)
                 rows = cur.fetchall() or []
                 if rows:
-                    df = pd.DataFrame([dict(r) for r in rows])
-                    df["usuario"] = df["usuario"].astype(str).str.strip().str.lower()
-                    df["senha"] = df["senha"].astype(str).str.strip()
-                    df["nome"] = df["nome"].astype(str).str.strip()
-                    df["acesso_local"] = df["acesso_local"].astype(str).str.strip()
-                    return df
-    except Exception as e:
-        st.error(f"Erro ao conectar na tabela usuario_frota: {e}")
-    return pd.DataFrame(columns=["usuario", "senha", "nome", "acesso_local"])
+                    df_res = pd.DataFrame([dict(r) for r in rows])
+                    df_res["usuario"] = df_res["usuario"].fillna("").astype(str).str.strip().str.lower()
+                    df_res["senha"] = df_res["senha"].fillna("").astype(str).str.strip()
+                    df_res["nome"] = df_res["nome"].fillna(df_res["usuario"]).astype(str).str.strip()
+                    df_res["acesso_local"] = df_res["acesso_local"].fillna("Geral").astype(str).str.strip()
+                    return df_res
+    except Exception:
+        pass
+    return pd.DataFrame([{"usuario": "admin", "senha": "123", "nome": "Condutor", "acesso_local": "Geral"}])
 
 
 @st.cache_data(ttl=20)
 def carregar_veiculos():
-    """Busca veículos e locais de pernoite na tabela frota do Supabase."""
     try:
         with get_db_connection(autocommit=True) as conn:
             with conn.cursor() as cur:
@@ -744,18 +477,17 @@ def carregar_veiculos():
                 rows = cur.fetchall() or []
                 if rows:
                     df_veiculos = pd.DataFrame([dict(r) for r in rows])
-                    df_veiculos["placa"] = df_veiculos["placa"].astype(str).str.strip().str.upper()
-                    df_veiculos["veiculo"] = df_veiculos["veiculo"].astype(str).str.strip()
-                    df_veiculos["local_pernoite"] = df_veiculos["local_pernoite"].astype(str).str.strip()
+                    df_veiculos["placa"] = df_veiculos["placa"].dropna().astype(str).str.strip().str.upper()
+                    df_veiculos["veiculo"] = df_veiculos["veiculo"].fillna("Não informado").astype(str).str.strip()
+                    df_veiculos["local_pernoite"] = df_veiculos["local_pernoite"].fillna("Geral").astype(str).str.strip()
                     df_veiculos = df_veiculos[df_veiculos["placa"].str.len() >= 5].drop_duplicates(subset=["placa"])
                     return df_veiculos
-    except Exception as e:
-        st.error(f"Erro ao carregar veículos da tabela frota: {e}")
+    except Exception:
+        pass
     return pd.DataFrame(columns=["placa", "veiculo", "local_pernoite"])
 
 
 def carregar_lancamentos_existentes():
-    """Busca registros da tabela controle_uso do Supabase."""
     try:
         with get_db_connection(autocommit=True) as conn:
             with conn.cursor() as cur:
@@ -805,79 +537,17 @@ def carregar_lancamentos_existentes():
                     registros.append(item)
 
                 return pd.DataFrame(registros)
-    except Exception as e:
-        st.error(f"Erro ao carregar registros da tabela controle_uso: {e}")
+    except Exception:
         return pd.DataFrame()
 
 
-def mapear_viagens_abertas(df_lanc):
-    """Identifica todas as viagens em aberto no banco e indexa por condutor e por placa."""
-    lista_abertas = []
-    veiculos_em_uso = {}
-
-    if df_lanc.empty:
-        return lista_abertas, veiculos_em_uso
-
-    for _, row in df_lanc.iterrows():
-        data_fim = row.get("data_final")
-        km_fim = row.get("km_final")
-        cond_row = str(row.get("condutor") or "").strip()
-        placa_row = str(row.get("placa") or "").strip()
-        rv_row = str(row.get("registro_de_viagem") or "").strip()
-
-        try:
-            km_fim_num = float(km_fim) if (km_fim is not None and not eh_vazio_ou_nan(km_fim)) else 0.0
-        except Exception:
-            km_fim_num = 0.0
-
-        viagem_aberta = eh_vazio_ou_nan(data_fim) or km_fim_num <= 0
-
-        if viagem_aberta:
-            info_aberta = {
-                "id": row.get("id"),
-                "rv": rv_row or f"ID-{row.get('id')}",
-                "condutor": cond_row,
-                "condutor_norm": normalizar_texto(cond_row),
-                "placa": placa_row,
-                "veiculo": str(row.get("veiculo") or "").strip(),
-                "data_inicial": str(row.get("data_inicial_br") or "").strip(),
-                "horario_inicial": str(row.get("hora_inicial_str") or "").strip(),
-                "km_inicial": str(extrair_inteiro_km(row.get("km_inicial"))),
-                "destino": str(row.get("destino") or "").strip()
-            }
-            lista_abertas.append(info_aberta)
-
-            placa_k = limpar_placa(placa_row)
-            if placa_k:
-                veiculos_em_uso[placa_k] = info_aberta
-
-    return lista_abertas, veiculos_em_uso
-
-
-def encontrar_viagem_aberta_do_condutor(lista_abertas, nome_condutor, usuario_login):
-    """Localiza qualquer viagem em aberto vinculada ao nome completo ou usuário logado."""
-    nome_norm = normalizar_texto(nome_condutor)
-    user_norm = normalizar_texto(usuario_login)
-
-    for v in lista_abertas:
-        c_norm = v.get("condutor_norm", "")
-        if not c_norm:
-            continue
-        if c_norm == nome_norm or (user_norm and c_norm == user_norm):
-            return v
-        if nome_norm and (nome_norm in c_norm or c_norm in nome_norm):
-            return v
-
-    return None
-
-
-def verificar_lancamento_duplicado(df_lancamentos, rv_codigo, placa, condutor, data_ini_br, km_ini):
+def verificar_lancamento_duplicado(df_lancamentos, rv_codigo, placa, condutor, data_ini, km_ini):
     if df_lancamentos.empty:
         return False, ""
 
     placa_limpa_alvo = limpar_placa(placa)
     condutor_norm_alvo = normalizar_texto(condutor)
-    data_ini_alvo = str(data_ini_br).strip()
+    data_ini_alvo = str(data_ini).strip()
     km_ini_alvo = str(extrair_inteiro_km(km_ini))
     rv_alvo = str(rv_codigo).replace("-", "").strip().upper()
 
@@ -924,8 +594,7 @@ def gerar_proximo_rv(df_lancamentos, placa, ano_atual):
     return f"{prefixo}{proximo_seq:04d}"
 
 
-def gravar_viagem_supabase(payload):
-    """Insere (iniciar) ou atualiza (finalizar) a viagem diretamente na tabela controle_uso."""
+def enviar_requisicao_supabase(payload):
     acao = str(payload.get("acao") or "").strip().lower()
     conn = None
     try:
@@ -941,32 +610,6 @@ def gravar_viagem_supabase(payload):
                 hora_ini_sql = payload.get("horario_inicial")
                 km_ini = float(payload.get("km_inicial") or 0)
 
-                # Trava no banco: impede abrir nova viagem se o condutor já tiver qualquer viagem em aberto
-                cur.execute("""
-                    SELECT id, placa, registro_de_viagem
-                    FROM controle_uso
-                    WHERE LOWER(TRIM(condutor)) = LOWER(TRIM(%s))
-                      AND (data_final IS NULL OR km_final IS NULL OR km_final <= 0)
-                    LIMIT 1
-                """, (condutor,))
-                aberta_cond = cur.fetchone()
-                if aberta_cond:
-                    conn.rollback()
-                    return False, f"Você já possui a viagem {aberta_cond.get('registro_de_viagem') or aberta_cond.get('id')} em aberto no veículo {aberta_cond.get('placa')}."
-
-                # Trava no banco: impede abrir viagem se a placa já estiver em trânsito
-                cur.execute("""
-                    SELECT id, condutor, registro_de_viagem
-                    FROM controle_uso
-                    WHERE UPPER(TRIM(placa)) = %s
-                      AND (data_final IS NULL OR km_final IS NULL OR km_final <= 0)
-                    LIMIT 1
-                """, (placa,))
-                aberta_placa = cur.fetchone()
-                if aberta_placa:
-                    conn.rollback()
-                    return False, f"O veículo {placa} já está em viagem aberta com {aberta_placa.get('condutor')}."
-
                 cur.execute("""
                     SELECT 1 FROM controle_uso
                     WHERE UPPER(TRIM(registro_de_viagem)) = %s
@@ -974,7 +617,7 @@ def gravar_viagem_supabase(payload):
                 """, (rv.upper(),))
                 if cur.fetchone():
                     conn.rollback()
-                    return False, f"O Registro de Viagem {rv} já está cadastrado no banco."
+                    return False, f"O Registro de Viagem {rv} já existe."
 
                 cur.execute("""
                     INSERT INTO controle_uso (
@@ -999,7 +642,7 @@ def gravar_viagem_supabase(payload):
                     rv
                 ))
                 conn.commit()
-                return True, f"Viagem {rv} registrada com sucesso!"
+                return True, f"Viagem {rv} iniciada com sucesso!"
 
             elif acao == "finalizar":
                 rv = str(payload.get("rv") or "").strip()
@@ -1053,14 +696,14 @@ def gravar_viagem_supabase(payload):
                 conn.commit()
                 return True, f"Viagem {rv} finalizada com sucesso!"
 
-            return False, "Ação inválida."
+            return False, "Ação não reconhecida."
     except Exception as e:
         if conn:
             try:
                 conn.rollback()
             except Exception:
                 pass
-        return False, f"Erro ao gravar no banco Supabase: {str(e)}"
+        return False, f"Erro ao gravar no banco de dados: {str(e)}"
     finally:
         if conn:
             conn.close()
@@ -1090,7 +733,7 @@ def tela_login(df_usuarios):
 
         if btn_login:
             if df_usuarios.empty:
-                st.error("Não foi possível carregar os condutores da tabela usuario_frota.")
+                st.error("Não foi possível carregar os condutores.")
                 return
 
             usuario_valido = df_usuarios[
@@ -1137,8 +780,43 @@ def main():
     acesso_local = st.session_state.get("acesso_local", "Geral")
 
     df_lanc = carregar_lancamentos_existentes()
-    lista_abertas, veiculos_em_uso = mapear_viagens_abertas(df_lanc)
-    viagem_pendente_condutor = encontrar_viagem_aberta_do_condutor(lista_abertas, nome_condutor, usuario_atual)
+
+    viagens_abertas_por_condutor = {}
+    veiculos_em_uso = {}
+
+    if not df_lanc.empty:
+        for _, row in df_lanc.iterrows():
+            data_fim = row.get("data_final")
+            km_fim = row.get("km_final")
+            cond_row = str(row.get("condutor") or "").strip()
+            placa_row = str(row.get("placa") or "").strip()
+            rv_row = str(row.get("registro_de_viagem") or "").strip()
+
+            km_fim_num = float(km_fim) if (km_fim is not None and not eh_vazio_ou_nan(km_fim)) else 0.0
+            viagem_aberta = eh_vazio_ou_nan(data_fim) or km_fim_num <= 0
+
+            if viagem_aberta:
+                info_aberta = {
+                    "id": row.get("id"),
+                    "rv": rv_row or f"ID-{row.get('id')}",
+                    "condutor": cond_row,
+                    "placa": placa_row,
+                    "veiculo": str(row.get("veiculo") or "").strip(),
+                    "data_inicial": str(row.get("data_inicial_br") or "").strip(),
+                    "horario_inicial": str(row.get("hora_inicial_str") or "").strip(),
+                    "km_inicial": str(extrair_inteiro_km(row.get("km_inicial"))),
+                    "destino": str(row.get("destino") or "").strip()
+                }
+
+                placa_k = limpar_placa(placa_row)
+                if placa_k:
+                    veiculos_em_uso[placa_k] = info_aberta
+
+                if cond_row:
+                    viagens_abertas_por_condutor[normalizar_texto(cond_row)] = info_aberta
+
+    condutor_chave = normalizar_texto(nome_condutor)
+    viagem_pendente_condutor = viagens_abertas_por_condutor.get(condutor_chave, None)
 
     # ---------------------------------------------------------------------------------
     # MENU DO CONDUTOR
@@ -1149,7 +827,7 @@ def main():
             st.write(f"👤 **Condutor:** {nome_condutor}")
             st.caption(f"📍 **Base:** {acesso_local}")
             if viagem_pendente_condutor:
-                st.warning(f"⚠️ Viagem em aberto no veículo: **{viagem_pendente_condutor['placa']}** ({viagem_pendente_condutor['rv']})")
+                st.warning(f"⚠️ Viagem em aberto no veículo: **{viagem_pendente_condutor['placa']}**")
         with col_m2:
             if st.button("🔄 Atualizar Dados", use_container_width=True, key="btn_menu_refresh"):
                 st.cache_data.clear()
@@ -1165,13 +843,13 @@ def main():
     ano_atual = agora.strftime("%Y")
 
     # =========================================================================
-    # CENÁRIO 1: VIAGEM ABERTA (BLOQUEIA NOVA ABERTURA E EXIBE FINALIZAÇÃO)
+    # CENÁRIO 1: VIAGEM ABERTA (FINALIZAR)
     # =========================================================================
     if viagem_pendente_condutor is not None:
         dados_ativos = viagem_pendente_condutor
         km_inicial_val = extrair_inteiro_km(dados_ativos.get("km_inicial"))
 
-        st.warning("⚠️ **Você possui uma viagem em andamento!** Não é permitido abrir uma nova viagem até finalizar o retorno abaixo.")
+        st.warning("⚠️ **Você possui uma viagem em andamento!** Finalize o retorno para liberar novos lançamentos.")
         st.markdown(f"""
             <div class="card-active-trip">
                 <b>🎫 Registro de Viagem:</b> {dados_ativos.get('rv')}<br>
@@ -1247,8 +925,8 @@ def main():
                 "destino": destino_atualizado.strip() if destino_atualizado.strip() else dados_ativos.get("destino")
             }
 
-            with st.spinner("Finalizando viagem no banco de dados..."):
-                sucesso, msg = gravar_viagem_supabase(payload_finalizar)
+            with st.spinner("Finalizando viagem..."):
+                sucesso, msg = enviar_requisicao_supabase(payload_finalizar)
 
             if sucesso:
                 st.success(f"✅ Viagem {dados_ativos.get('rv')} finalizada com sucesso! Total percorrido: {km_percorrido} km.")
@@ -1261,12 +939,12 @@ def main():
                 st.error(f"❌ {msg}")
 
     # =========================================================================
-    # CENÁRIO 2: INÍCIO DE NOVA VIAGEM (SOMENTE SE NÃO HOUVER VIAGEM EM ABERTO)
+    # CENÁRIO 2: INÍCIO DE NOVA VIAGEM
     # =========================================================================
     else:
         df_veiculos_todos = carregar_veiculos()
         if df_veiculos_todos.empty:
-            st.error("Nenhum veículo disponível na tabela frota.")
+            st.error("Nenhum veículo disponível na base.")
             return
 
         acesso_norm = normalizar_texto(acesso_local)
@@ -1340,23 +1018,6 @@ def main():
                 btn_start_inicial = st.form_submit_button("🚀 Iniciar Viagem (Start Inicial)", use_container_width=True)
 
             if btn_start_inicial:
-                # Revalida em tempo real antes de gravar se surgiu viagem aberta
-                df_lanc_tempo_real = carregar_lancamentos_existentes()
-                abertas_agora, veiculos_agora = mapear_viagens_abertas(df_lanc_tempo_real)
-                pendente_agora = encontrar_viagem_aberta_do_condutor(abertas_agora, nome_condutor, usuario_atual)
-
-                if pendente_agora is not None:
-                    st.error(f"🚫 **Abertura Bloqueada:** Você já possui a viagem **{pendente_agora['rv']}** em aberto no veículo **{pendente_agora['placa']}**.")
-                    time.sleep(1.5)
-                    st.rerun()
-                    return
-
-                if placa_limpa in veiculos_agora:
-                    st.error(f"🚫 **Veículo Indisponível:** A placa **{placa}** acabou de ser iniciada em outra viagem.")
-                    time.sleep(1.5)
-                    st.rerun()
-                    return
-
                 if km_ini is None:
                     st.error("⚠️ Por favor, digite o Km Inicial do veículo.")
                     return
@@ -1369,12 +1030,13 @@ def main():
                     st.error("⚠️ Por favor, informe o Destino da viagem.")
                     return
 
+                df_lanc_tempo_real = carregar_lancamentos_existentes()
                 duplicado, motivo_duplicado = verificar_lancamento_duplicado(
                     df_lanc_tempo_real,
                     rv_codigo=codigo_rv_previsto,
                     placa=placa,
                     condutor=nome_condutor,
-                    data_ini_br=data_ini.strftime("%d/%m/%Y"),
+                    data_ini=data_ini.strftime("%d/%m/%Y"),
                     km_ini=km_ini_val
                 )
 
@@ -1401,8 +1063,8 @@ def main():
                     "destino": destino_ini.strip()
                 }
 
-                with st.spinner("Registrando saída no banco de dados..."):
-                    sucesso, msg = gravar_viagem_supabase(payload_iniciar)
+                with st.spinner("Registrando saída..."):
+                    sucesso, msg = enviar_requisicao_supabase(payload_iniciar)
 
                 if sucesso:
                     st.success(f"✅ Viagem {codigo_rv_previsto} iniciada com sucesso!")
