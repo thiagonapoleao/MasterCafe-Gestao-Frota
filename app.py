@@ -1,4 +1,5 @@
 import streamlit as st
+import streamlit.components.v1 as components
 import pandas as pd
 from datetime import datetime, timezone, timedelta
 from pathlib import Path
@@ -23,7 +24,7 @@ def obter_agora_brasil():
 
 
 # -------------------------------------------------------------
-# 1. CONFIGURAÇÃO DA PÁGINA E CSS (100% LIGHT MODE - ZERO TEMA ESCURO)
+# 1. CONFIGURAÇÃO DA PÁGINA E CSS (GRADIENTE ROXO + CAMPOS 100% BRANCOS)
 # -------------------------------------------------------------
 st.set_page_config(
     page_title="Gestão de Frota",
@@ -34,11 +35,13 @@ st.set_page_config(
 
 st.markdown("""
     <style>
-        /* Oculta elementos nativos desnecessários do Streamlit */
+        /* Oculta containers vazios e barras nativas do Streamlit */
         div[data-testid="stMarkdownContainer"]:empty,
         div[data-testid="stMarkdownContainer"]:has(> style:only-child),
         div[data-testid="element-container"]:has(> div[data-testid="stMarkdownContainer"]:empty),
         div[data-testid="element-container"]:has(> div[data-testid="stMarkdownContainer"] > style:only-child),
+        div[data-testid="element-container"]:has(iframe[height="0"]),
+        iframe[height="0"],
         section[data-testid="stSidebar"],
         [data-testid="stSidebar"],
         header[data-testid="stHeader"],
@@ -59,24 +62,22 @@ st.markdown("""
         }
 
         /* =====================================================================
-           BLOQUEIO TOTAL DO DARK MODE NATIVO DO STREAMLIT E DO NAVEGADOR
+           FUNDO GRADIENTE ROXO ORIGINAL DA PÁGINA
            ===================================================================== */
         :root,
         html,
         body,
         .stApp,
         [data-testid="stAppViewContainer"],
-        [data-testid="stAppViewContainer"] > .main,
-        [data-theme="dark"],
-        [data-theme="light"] {
+        [data-testid="stAppViewContainer"] > .main {
             color-scheme: light !important;
-            --primary-color: #2563EB !important;
-            --background-color: #F1F5F9 !important;
-            --secondary-background-color: #FFFFFF !important;
-            --text-color: #0F172A !important;
-            background-color: #F1F5F9 !important;
-            background-image: linear-gradient(135deg, #F8FAFC 0%, #E2E8F0 100%) !important;
-            color: #0F172A !important;
+            background-color: #110426 !important;
+            background-image: 
+                radial-gradient(at 93.6% 5.6%, hsla(267.8, 100%, 14%, 1) 0%, hsla(267.8, 100%, 14%, 0) 100%), 
+                radial-gradient(at 49.6% 50.1%, hsla(264.1, 100%, 20%, 1) 0%, hsla(264.1, 100%, 20%, 0) 100%), 
+                radial-gradient(at 37.0% 89.3%, hsla(240.8, 100%, 29%, 1) 0%, hsla(240.8, 100%, 29%, 0) 100%) !important;
+            background-attachment: fixed !important;
+            background-size: cover !important;
         }
 
         /* Card Central Branco */
@@ -85,22 +86,29 @@ st.markdown("""
         div[data-testid="stAppViewBlockContainer"] {
             background-color: #FFFFFF !important;
             border-radius: 20px !important;
-            padding: 18px 28px 34px 28px !important;
+            padding-top: 14px !important;
+            padding-left: 28px !important;
+            padding-right: 28px !important;
+            padding-bottom: 34px !important;
             margin-top: 1.2rem !important;
             margin-bottom: 2.5rem !important;
             max-width: 680px !important;
-            box-shadow: 0 10px 30px rgba(15, 23, 42, 0.08) !important;
-            border: 1px solid #E2E8F0 !important;
+            box-shadow: 0 20px 45px rgba(0, 0, 0, 0.32) !important;
+            border: 1px solid rgba(255, 255, 255, 0.15) !important;
         }
 
-        /* Menu Expander em Tema Claro */
+        /* Menu do Condutor (Expander com Gradiente Roxo Original) */
         div[data-testid="stExpander"] {
-            border: 1px solid #CBD5E1 !important;
+            border: 1px solid rgba(147, 51, 234, 0.4) !important;
             border-radius: 12px !important;
-            background-color: #F8FAFC !important;
+            background-color: #110426 !important;
+            background-image: 
+                radial-gradient(at 93% 5%, hsla(267.8, 100%, 18%, 1) 0%, transparent 100%),
+                radial-gradient(at 49% 50%, hsla(264.1, 100%, 25%, 1) 0%, transparent 100%),
+                radial-gradient(at 37% 89%, hsla(240.8, 100%, 32%, 1) 0%, transparent 100%) !important;
             margin-top: 0px !important;
-            margin-bottom: 14px !important;
-            box-shadow: 0 2px 6px rgba(15, 23, 42, 0.04) !important;
+            margin-bottom: 12px !important;
+            box-shadow: 0 4px 14px rgba(17, 4, 38, 0.25) !important;
             width: 100% !important;
             box-sizing: border-box !important;
         }
@@ -124,10 +132,10 @@ st.markdown("""
             padding: 10px 18px !important;
             font-size: 0.95rem !important;
             font-weight: 700 !important;
-            color: #1E293B !important;
-            -webkit-text-fill-color: #1E293B !important;
-            background-color: #F8FAFC !important;
-            letter-spacing: 0.01em !important;
+            color: #FFFFFF !important;
+            -webkit-text-fill-color: #FFFFFF !important;
+            background-color: transparent !important;
+            letter-spacing: 0.02em !important;
             list-style: none !important;
             display: flex !important;
             align-items: center !important;
@@ -142,9 +150,8 @@ st.markdown("""
         }
 
         div[data-testid="stExpander"] summary:hover {
-            background-color: #EFF6FF !important;
-            color: #1D4ED8 !important;
-            -webkit-text-fill-color: #1D4ED8 !important;
+            filter: brightness(1.15) !important;
+            box-shadow: 0 0 16px rgba(168, 85, 247, 0.45) !important;
         }
 
         div[data-testid="stExpander"] div[data-testid="stExpanderDetails"] {
@@ -188,7 +195,7 @@ st.markdown("""
             letter-spacing: -0.025em !important;
         }
         .corporate-subtitle {
-            font-size: 1.12rem !important;
+            font-size: 1.15rem !important;
             color: #475569 !important;
             margin: 0 !important;
             font-weight: 600 !important;
@@ -197,7 +204,7 @@ st.markdown("""
 
         .section-subheading {
             font-size: 1.05rem !important;
-            font-weight: 700 !important;
+            font-weight: 600 !important;
             color: #1E293B !important;
             margin-bottom: 1rem !important;
             margin-top: 0.4rem !important;
@@ -238,7 +245,7 @@ st.markdown("""
         }
 
         /* =====================================================================
-           TODOS OS CAMPOS DE FORMULÁRIO 100% BRANCOS (LOGIN, SELECT, DATA, HORA, KM, TEXTO)
+           CAMPOS DE FORMULÁRIO 100% BRANCOS (#FFFFFF) EM QUALQUER TEMA DO SO
            ===================================================================== */
         [data-testid="stTextInput"] div[data-baseweb="input"],
         [data-testid="stTextInput"] div[data-baseweb="base-input"],
@@ -251,10 +258,13 @@ st.markdown("""
         [data-testid="stDateInput"] div[data-baseweb="base-input"],
         [data-testid="stDateInput"] div[data-baseweb="input"] > div,
         [data-testid="stTimeInput"] div[data-baseweb="select"] > div,
+        [data-testid="stTimeInput"] div[data-baseweb="select"] > div > div,
         [data-testid="stTimeInput"] div[data-baseweb="input"],
         [data-testid="stSelectbox"] div[data-baseweb="select"] > div,
+        [data-testid="stSelectbox"] div[data-baseweb="select"] > div > div,
         div[data-baseweb="input"],
         div[data-baseweb="base-input"],
+        div[data-baseweb="select"],
         div[data-baseweb="select"] > div {
             background-color: #FFFFFF !important;
             background: #FFFFFF !important;
@@ -262,28 +272,20 @@ st.markdown("""
             border-radius: 8px !important;
         }
 
-        /* Borda externa visível nos inputs */
-        [data-testid="stTextInput"] div[data-baseweb="input"],
-        [data-testid="stNumberInput"] div[data-baseweb="input"],
-        [data-testid="stDateInput"] div[data-baseweb="input"],
-        [data-testid="stTimeInput"] div[data-baseweb="select"] > div,
-        [data-testid="stSelectbox"] div[data-baseweb="select"] > div {
+        div[data-baseweb="input"],
+        div[data-baseweb="select"] > div,
+        div[data-testid="stNumberInputContainer"] {
             border: 1px solid #CBD5E1 !important;
-            box-shadow: none !important;
         }
 
-        /* Destaque azul ao focar em qualquer campo */
-        [data-testid="stTextInput"] div[data-baseweb="input"]:focus-within,
-        [data-testid="stNumberInput"] div[data-baseweb="input"]:focus-within,
-        [data-testid="stDateInput"] div[data-baseweb="input"]:focus-within,
-        [data-testid="stTimeInput"] div[data-baseweb="select"] > div:focus-within,
-        [data-testid="stSelectbox"] div[data-baseweb="select"] > div:focus-within {
+        div[data-baseweb="input"]:focus-within,
+        div[data-baseweb="select"]:focus-within,
+        div[data-testid="stNumberInputContainer"]:focus-within {
             background-color: #FFFFFF !important;
             border-color: #2563EB !important;
             box-shadow: 0 0 0 3px rgba(37, 99, 235, 0.15) !important;
         }
 
-        /* Texto digitado, valor selecionado, placeholder e ícones internos */
         [data-testid="stTextInput"] input,
         [data-testid="stNumberInput"] input,
         [data-testid="stDateInput"] input,
@@ -313,7 +315,6 @@ st.markdown("""
             opacity: 1 !important;
         }
 
-        /* Botões + e - do Km e botão de mostrar senha em branco */
         [data-testid="stNumberInput"] button,
         [data-testid="stTextInput"] button,
         div[data-baseweb="input"] button {
@@ -338,7 +339,7 @@ st.markdown("""
             color: #475569 !important;
         }
 
-        /* Popovers (Menus suspensos de Veículo, Hora e Calendário de Data) 100% brancos */
+        /* Popovers (Menus suspensos de Veículo, Hora e Calendário de Data) em Branco */
         div[data-baseweb="popover"],
         div[data-baseweb="popover"] > div,
         div[data-baseweb="popover"] ul,
@@ -364,7 +365,6 @@ st.markdown("""
             -webkit-text-fill-color: #1D4ED8 !important;
         }
 
-        /* Autocomplete do navegador em branco */
         input:-webkit-autofill,
         input:-webkit-autofill:hover,
         input:-webkit-autofill:focus,
@@ -375,22 +375,26 @@ st.markdown("""
         }
 
         /* =====================================================================
-           BOTÕES EM TEMA CLARO / AZUL CORPORATIVO (SEM FUNDO PRETO)
+           BOTÕES PRINCIPAIS COM GRADIENTE ROXO ORIGINAL
            ===================================================================== */
         div[data-testid="stFormSubmitButton"] > button,
         div.stButton > button[kind="primary"] {
-            background-color: #2563EB !important;
-            background-image: linear-gradient(135deg, #2563EB 0%, #1D4ED8 100%) !important;
+            background-color: #110426 !important;
+            background-image: 
+                radial-gradient(at 93% 5%, hsla(267.8, 100%, 18%, 1) 0%, transparent 100%),
+                radial-gradient(at 49% 50%, hsla(264.1, 100%, 25%, 1) 0%, transparent 100%),
+                radial-gradient(at 37% 89%, hsla(240.8, 100%, 32%, 1) 0%, transparent 100%) !important;
+            background-size: cover !important;
             color: #FFFFFF !important;
             -webkit-text-fill-color: #FFFFFF !important;
-            border: 1px solid #1D4ED8 !important;
+            border: 1px solid rgba(147, 51, 234, 0.45) !important;
             border-radius: 12px !important;
-            height: 48px !important;
-            min-height: 48px !important;
-            font-size: 0.98rem !important;
+            height: 50px !important;
+            min-height: 50px !important;
+            font-size: 1rem !important;
             font-weight: 700 !important;
-            letter-spacing: 0.01em !important;
-            box-shadow: 0 4px 12px rgba(37, 99, 235, 0.25) !important;
+            letter-spacing: 0.02em !important;
+            box-shadow: 0 4px 16px rgba(17, 4, 38, 0.35) !important;
             cursor: pointer !important;
             transition: all 0.2s ease-in-out !important;
             width: 100% !important;
@@ -399,7 +403,7 @@ st.markdown("""
             justify-content: center !important;
             text-align: center !important;
             box-sizing: border-box !important;
-            margin-top: 12px !important;
+            margin-top: 14px !important;
         }
 
         div[data-testid="stFormSubmitButton"] > button p,
@@ -412,42 +416,94 @@ st.markdown("""
 
         div[data-testid="stFormSubmitButton"] > button:hover,
         div.stButton > button[kind="primary"]:hover {
-            background-color: #1D4ED8 !important;
-            background-image: linear-gradient(135deg, #1D4ED8 0%, #1E40AF 100%) !important;
+            filter: brightness(1.18) !important;
             transform: translateY(-1px) !important;
-            box-shadow: 0 6px 16px rgba(37, 99, 235, 0.35) !important;
+            box-shadow: 0 6px 20px rgba(168, 85, 247, 0.5) !important;
+            border-color: rgba(168, 85, 247, 0.75) !important;
         }
 
-        /* Botões secundários (Menu do Condutor: Atualizar Dados / Sair) em branco */
+        /* Botões secundários do Menu do Condutor em Branco */
         div[data-testid="stExpanderDetails"] div.stButton > button,
         div.stButton > button[kind="secondary"] {
             background-color: #FFFFFF !important;
             background-image: none !important;
-            color: #1E293B !important;
-            -webkit-text-fill-color: #1E293B !important;
+            color: #0F172A !important;
+            -webkit-text-fill-color: #0F172A !important;
             border: 1px solid #CBD5E1 !important;
             border-radius: 10px !important;
             height: 40px !important;
             min-height: 40px !important;
             font-weight: 600 !important;
-            box-shadow: 0 1px 2px rgba(15, 23, 42, 0.05) !important;
         }
 
         div[data-testid="stExpanderDetails"] div.stButton > button p,
         div[data-testid="stExpanderDetails"] div.stButton > button span,
         div.stButton > button[kind="secondary"] p,
         div.stButton > button[kind="secondary"] span {
-            color: #1E293B !important;
-            -webkit-text-fill-color: #1E293B !important;
+            color: #0F172A !important;
+            -webkit-text-fill-color: #0F172A !important;
         }
 
         div[data-testid="stExpanderDetails"] div.stButton > button:hover,
         div.stButton > button[kind="secondary"]:hover {
-            background-color: #F1F5F9 !important;
+            background-color: #F8FAFC !important;
             border-color: #94A3B8 !important;
         }
     </style>
 """, unsafe_allow_html=True)
+
+# -------------------------------------------------------------
+# 1.1 BLINDAGEM JAVASCRIPT EM TEMPO REAL PARA FORÇAR INPUTS BRANCOS
+# -------------------------------------------------------------
+components.html(
+    """
+    <script>
+      (function() {
+        const doc = window.parent.document;
+
+        function forcarInputsBrancos() {
+          const seletoresContainers = [
+            'div[data-baseweb="input"]',
+            'div[data-baseweb="base-input"]',
+            'div[data-baseweb="select"]',
+            'div[data-baseweb="select"] > div',
+            'div[data-testid="stNumberInputContainer"]',
+            'div[data-baseweb="popover"]',
+            'div[data-baseweb="popover"] > div',
+            'ul[data-baseweb="menu"]',
+            'div[data-baseweb="calendar"]'
+          ];
+          doc.querySelectorAll(seletoresContainers.join(',')).forEach(el => {
+            el.style.setProperty('background-color', '#FFFFFF', 'important');
+            el.style.setProperty('background', '#FFFFFF', 'important');
+            el.style.setProperty('color', '#0F172A', 'important');
+          });
+
+          doc.querySelectorAll('div[data-baseweb="input"] *, div[data-baseweb="select"] *, input').forEach(el => {
+            const tag = el.tagName ? el.tagName.toLowerCase() : '';
+            if (tag === 'svg' || tag === 'path') return;
+            el.style.setProperty('background-color', '#FFFFFF', 'important');
+            el.style.setProperty('color', '#0F172A', 'important');
+            el.style.setProperty('-webkit-text-fill-color', '#0F172A', 'important');
+          });
+
+          // Mantém o summary do Menu do Condutor com texto branco sobre o gradiente roxo
+          doc.querySelectorAll('div[data-testid="stExpander"] summary, div[data-testid="stExpander"] summary *').forEach(el => {
+            el.style.setProperty('color', '#FFFFFF', 'important');
+            el.style.setProperty('-webkit-text-fill-color', '#FFFFFF', 'important');
+          });
+        }
+
+        forcarInputsBrancos();
+        const observer = new MutationObserver(() => forcarInputsBrancos());
+        observer.observe(doc.body, { childList: true, subtree: true, attributes: true });
+        setInterval(forcarInputsBrancos, 500);
+      })();
+    </script>
+    """,
+    height=0,
+    width=0
+)
 
 # -------------------------------------------------------------
 # 2. CONFIGURAÇÃO DO BANCO DE DADOS SUPABASE (MESMO DO dashbord_frota)
