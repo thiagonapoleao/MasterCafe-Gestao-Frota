@@ -111,58 +111,85 @@ def get_db_connection(autocommit: bool = False):
     return conn
 
 
-def serializar_linha_controle_uso(row: Dict[str, Any]) -> Dict[str, Any]:
+def serializar_linha(row: Dict[str, Any]) -> Dict[str, Any]:
     item = dict(row)
-    for campo_data in ("data_inicial", "data_final"):
-        val = item.get(campo_data)
-        if val is not None:
-            item[campo_data] = str(val)[:10]
-    for campo_hora in ("hora_inicial", "hora_final"):
-        val = item.get(campo_hora)
-        if val is not None:
-            item[campo_hora] = str(val)[:5]
-    for campo_num in ("km_inicial", "km_final", "km_percorrido"):
-        val = item.get(campo_num)
-        if val is not None:
-            item[campo_num] = float(val)
+    for k, val in item.items():
+        if val is None:
+            continue
+        if k in ("data_inicial", "data_final", "data"):
+            item[k] = str(val)[:10]
+        elif k in ("hora_inicial", "hora_final"):
+            item[k] = str(val)[:5]
+        elif k in ("km_inicial", "km_final", "km_percorrido", "litros", "valor"):
+            item[k] = float(val)
     return item
+
+
+def carregar_usuarios_frota(cur) -> list:
+    try:
+        cur.execute("SELECT id, nome, usuario, senha, acesso FROM usuario_frota ORDER BY nome ASC")
+        return [dict(u) for u in (cur.fetchall() or [])]
+    except Exception:
+        try:
+            cur.execute("SELECT nome, usuario, senha, acesso FROM usuario_frota ORDER BY nome ASC")
+            return [dict(u) for u in (cur.fetchall() or [])]
+        except Exception:
+            return []
+
+
+def carregar_combustivel_frota(cur) -> list:
+    try:
+        cur.execute("""
+            SELECT id,
+                   data,
+                   COALESCE(placa, '') AS placa,
+                   COALESCE(veiculo, '') AS veiculo,
+                   COALESCE(litros, 0) AS litros,
+                   COALESCE(valor, 0) AS valor,
+                   COALESCE(combustivel, '') AS combustivel,
+                   COALESCE(motorista, '') AS motorista,
+                   COALESCE(posto_de_abastecimento, '') AS posto_de_abastecimento,
+                   COALESCE(observacao, '') AS observacao,
+                   COALESCE(tipo, '') AS tipo
+            FROM controle_combustivel
+            ORDER BY data DESC, id DESC
+        """)
+        return [serializar_linha(r) for r in (cur.fetchall() or [])]
+    except Exception:
+        return []
 
 
 def carregar_dados_iniciais_banco() -> Dict[str, Any]:
     usuarios = []
     viagens = []
+    frota = []
     locais_pernoite = []
+    combustivel = []
 
     with get_db_connection(autocommit=True) as conn:
         with conn.cursor() as cur:
             # 1. Usuários (tabela usuario_frota)
-            try:
-                cur.execute("SELECT id, nome, usuario, senha, acesso FROM usuario_frota ORDER BY nome ASC")
-                usuarios = [dict(u) for u in (cur.fetchall() or [])]
-            except Exception:
-                try:
-                    cur.execute("SELECT nome, usuario, senha, acesso FROM usuario_frota ORDER BY nome ASC")
-                    usuarios = [dict(u) for u in (cur.fetchall() or [])]
-                except Exception:
-                    usuarios = []
+            usuarios = carregar_usuarios_frota(cur)
 
-            # 2. Locais de Pernoite distintos da tabela frota (para Nível de Acesso)
+            # 2. Veículos e Locais de Pernoite da tabela frota
             try:
-                cur.execute("SELECT * FROM frota LIMIT 0")
-                cols_frota = [d[0] for d in (cur.description or [])]
-                col_pernoite = next(
-                    (c for c in cols_frota if c.lower().replace(" ", "_") in ("local_pernoite", "localdepernoite")),
-                    None
-                )
-                if col_pernoite:
-                    cur.execute(
-                        f'SELECT DISTINCT TRIM("{col_pernoite}"::text) AS local '
-                        f'FROM frota '
-                        f'WHERE "{col_pernoite}" IS NOT NULL AND TRIM("{col_pernoite}"::text) <> \'\' '
-                        f'ORDER BY 1 ASC'
-                    )
-                    locais_pernoite = [r["local"] for r in (cur.fetchall() or []) if r.get("local")]
+                cur.execute("""
+                    SELECT id,
+                           COALESCE(placa, '') AS placa,
+                           COALESCE(descricao, '') AS descricao,
+                           COALESCE(local_pernoite, '') AS local_pernoite,
+                           COALESCE(tipo, '') AS tipo
+                    FROM frota
+                    ORDER BY placa ASC
+                """)
+                frota = [dict(f) for f in (cur.fetchall() or [])]
+                locais_pernoite = sorted(list(set([
+                    str(f.get("local_pernoite") or "").strip()
+                    for f in frota
+                    if str(f.get("local_pernoite") or "").strip()
+                ])))
             except Exception:
+                frota = []
                 locais_pernoite = []
 
             # 3. Controle de Uso (tabela controle_uso)
@@ -184,13 +211,17 @@ def carregar_dados_iniciais_banco() -> Dict[str, Any]:
                 FROM controle_uso
                 ORDER BY data_inicial DESC, id DESC
             """)
-            viagens_raw = cur.fetchall() or []
-            viagens = [serializar_linha_controle_uso(r) for r in viagens_raw]
+            viagens = [serializar_linha(r) for r in (cur.fetchall() or [])]
+
+            # 4. Controle de Combustível (tabela controle_combustivel)
+            combustivel = carregar_combustivel_frota(cur)
 
     return {
         "usuarios": usuarios,
+        "frota": frota,
         "locais_pernoite": locais_pernoite,
-        "viagens": viagens
+        "viagens": viagens,
+        "combustivel": combustivel
     }
 
 
@@ -200,6 +231,8 @@ def executar_sync_tempo_real() -> Dict[str, Any]:
         return {
             "status": "success",
             "viagens": dados["viagens"],
+            "frota": dados["frota"],
+            "combustivel": dados["combustivel"],
             "usuarios": dados["usuarios"],
             "locais_pernoite": dados["locais_pernoite"]
         }
@@ -217,9 +250,27 @@ def processar_acao_banco(payload: Dict[str, Any]) -> Dict[str, Any]:
         with conn.cursor() as cur:
 
             # =========================================================================
+            # 0. LOGIN NA TABELA usuario_frota
+            # =========================================================================
+            if acao == "login_usuario_frota":
+                login_in = str(payload.get("usuario") or "").strip().lower()
+                senha_in = str(payload.get("senha") or "").strip()
+
+                cur.execute("""
+                    SELECT id, nome, usuario, senha, acesso
+                    FROM usuario_frota
+                    WHERE LOWER(TRIM(usuario)) = %s AND TRIM(senha) = %s
+                    LIMIT 1
+                """, (login_in, senha_in))
+                user_row = cur.fetchone()
+                if not user_row:
+                    return {"status": "error", "message": "Usuário ou senha incorretos na tabela usuario_frota."}
+                return {"status": "success", "usuario": dict(user_row)}
+
+            # =========================================================================
             # 1. EDITAR / FECHAR VIAGEM EM controle_uso
             # =========================================================================
-            if acao == "editar_viagem":
+            elif acao == "editar_viagem":
                 viagem_id = payload.get("id")
                 if not viagem_id:
                     raise ValueError("ID da viagem ausente para atualização.")
@@ -257,19 +308,9 @@ def processar_acao_banco(payload: Dict[str, Any]) -> Dict[str, Any]:
                         tempo_de_uso = %s
                     WHERE id = %s
                 """, (
-                    placa,
-                    veiculo,
-                    registro_de_viagem,
-                    condutor,
-                    destino,
-                    data_inicial,
-                    hora_inicial,
-                    km_inicial,
-                    data_final,
-                    hora_final,
-                    km_final,
-                    km_percorrido,
-                    tempo_de_uso,
+                    placa, veiculo, registro_de_viagem, condutor, destino,
+                    data_inicial, hora_inicial, km_inicial,
+                    data_final, hora_final, km_final, km_percorrido, tempo_de_uso,
                     int(viagem_id)
                 ))
 
@@ -277,7 +318,72 @@ def processar_acao_banco(payload: Dict[str, Any]) -> Dict[str, Any]:
                 return {"status": "success", "message": "Viagem atualizada com sucesso."}
 
             # =========================================================================
-            # 2. USUÁRIOS EM usuario_frota (INSERIR, EDITAR, EXCLUIR)
+            # 2. CONTROLE DE COMBUSTÍVEL (INSERIR, EDITAR, EXCLUIR)
+            # =========================================================================
+            elif acao in ["inserir_combustivel", "editar_combustivel"]:
+                data_comb = payload.get("data") or None
+                placa = str(payload.get("placa") or "").strip().upper()
+                veiculo = str(payload.get("veiculo") or "").strip()
+                litros = float(payload.get("litros") or 0)
+                valor = float(payload.get("valor") or 0)
+                combustivel = str(payload.get("combustivel") or "").strip()
+                motorista = str(payload.get("motorista") or "").strip()
+                posto = str(payload.get("posto_de_abastecimento") or "").strip()
+                observacao = str(payload.get("observacao") or "").strip()
+                tipo = str(payload.get("tipo") or "").strip()
+
+                if not data_comb or not placa or not veiculo or litros <= 0 or valor <= 0 or not motorista:
+                    raise ValueError("Data, placa, veículo, litros, valor e motorista são obrigatórios.")
+
+                novo_id = None
+                if acao == "inserir_combustivel":
+                    cur.execute("""
+                        INSERT INTO controle_combustivel
+                            (data, placa, veiculo, litros, valor, combustivel, motorista, posto_de_abastecimento, observacao, tipo)
+                        VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s)
+                        RETURNING id
+                    """, (data_comb, placa, veiculo, litros, valor, combustivel, motorista, posto, observacao, tipo))
+                    row_id = cur.fetchone()
+                    novo_id = row_id["id"] if row_id else None
+                else:
+                    comb_id = payload.get("id")
+                    if not comb_id:
+                        raise ValueError("ID do registro de combustível ausente para edição.")
+                    cur.execute("""
+                        UPDATE controle_combustivel
+                        SET data = %s,
+                            placa = %s,
+                            veiculo = %s,
+                            litros = %s,
+                            valor = %s,
+                            combustivel = %s,
+                            motorista = %s,
+                            posto_de_abastecimento = %s,
+                            observacao = %s,
+                            tipo = %s
+                        WHERE id = %s
+                    """, (data_comb, placa, veiculo, litros, valor, combustivel, motorista, posto, observacao, tipo, int(comb_id)))
+                    novo_id = int(comb_id)
+
+                conn.commit()
+                lista_atualizada = carregar_combustivel_frota(cur)
+                return {
+                    "status": "success",
+                    "id": novo_id,
+                    "combustivel": lista_atualizada,
+                    "message": "Abastecimento salvo com sucesso em controle_combustivel."
+                }
+
+            elif acao == "excluir_combustivel":
+                comb_id = payload.get("id")
+                if not comb_id:
+                    raise ValueError("ID do abastecimento ausente para exclusão.")
+                cur.execute("DELETE FROM controle_combustivel WHERE id = %s", (int(comb_id),))
+                conn.commit()
+                return {"status": "success", "message": "Abastecimento excluído com sucesso."}
+
+            # =========================================================================
+            # 3. USUÁRIOS EM usuario_frota (INSERIR, EDITAR, EXCLUIR)
             # =========================================================================
             elif acao in ["inserir_usuario", "editar_usuario"]:
                 nome_usr = str(payload.get("nome") or payload.get("Nome") or "").strip()
@@ -325,7 +431,12 @@ def processar_acao_banco(payload: Dict[str, Any]) -> Dict[str, Any]:
                         """, (nome_formatado, login_usr, senha_usr, acesso_usr, usuario_original))
 
                 conn.commit()
-                return {"status": "success", "message": f"Usuário '{login_usr}' salvo com sucesso em usuario_frota."}
+                usuarios_atualizados = carregar_usuarios_frota(cur)
+                return {
+                    "status": "success",
+                    "usuarios": usuarios_atualizados,
+                    "message": f"Usuário '{login_usr}' salvo com sucesso em usuario_frota."
+                }
 
             elif acao == "excluir_usuario":
                 usr_id = payload.get("id")
