@@ -127,6 +127,28 @@ def limpar_placa(placa: Any) -> str:
     return re.sub(r"[^A-Za-z0-9]", "", str(placa or "")).upper()
 
 
+def normalizar_linha_usuario(row: Dict[str, Any]) -> Dict[str, Any]:
+    """Padroniza chaves de usuario_frota independente do case das colunas."""
+    mapa = {str(k).strip().lower(): v for k, v in (row or {}).items()}
+    usr_val = str(mapa.get("usuario") or mapa.get("login") or "").strip().lower()
+    sen_val = str(mapa.get("senha") or mapa.get("password") or "").strip()
+    nome_val = str(mapa.get("nome") or usr_val or "Condutor").strip()
+    acesso_val = str(mapa.get("acesso") or mapa.get("nivel_acesso") or "Geral").strip()
+    return {
+        "id": mapa.get("id"),
+        "nome": nome_val,
+        "usuario": usr_val,
+        "senha": sen_val,
+        "acesso": acesso_val
+    }
+
+
+def buscar_usuarios_frota(cur) -> list:
+    cur.execute("SELECT * FROM usuario_frota ORDER BY 1 ASC")
+    rows = cur.fetchall() or []
+    return [normalizar_linha_usuario(dict(u)) for u in rows]
+
+
 def serializar_viagem(row: Dict[str, Any]) -> Dict[str, Any]:
     item = dict(row)
     for k in ("data_inicial", "data_final"):
@@ -179,15 +201,6 @@ def gerar_proximo_rv_postgres(cur, placa: str, ano_str: str) -> str:
     return f"{prefixo}{str(maior_seq + 1).zfill(4)}"
 
 
-def buscar_usuarios_frota(cur) -> list:
-    try:
-        cur.execute("SELECT id, nome, usuario, senha, acesso FROM usuario_frota ORDER BY nome ASC")
-        return [dict(u) for u in (cur.fetchall() or [])]
-    except Exception:
-        cur.execute("SELECT nome, usuario, senha, acesso FROM usuario_frota ORDER BY nome ASC")
-        return [dict(u) for u in (cur.fetchall() or [])]
-
-
 def carregar_estado_frota() -> Dict[str, Any]:
     usuarios = []
     frota = []
@@ -200,12 +213,12 @@ def carregar_estado_frota() -> Dict[str, Any]:
 
             cur.execute("""
                 SELECT id,
-                       COALESCE(placa, '') AS placa,
-                       COALESCE(descricao, '') AS descricao,
-                       COALESCE(local_pernoite, 'Geral') AS local_pernoite,
-                       COALESCE(tipo, '') AS tipo
+                       COALESCE(placa::text, '') AS placa,
+                       COALESCE(descricao::text, '') AS descricao,
+                       COALESCE(local_pernoite::text, 'Geral') AS local_pernoite,
+                       COALESCE(tipo::text, '') AS tipo
                 FROM frota
-                WHERE placa IS NOT NULL AND TRIM(placa) <> ''
+                WHERE placa IS NOT NULL AND TRIM(placa::text) <> ''
                 ORDER BY placa ASC
             """)
             frota = [dict(f) for f in (cur.fetchall() or [])]
@@ -218,13 +231,13 @@ def carregar_estado_frota() -> Dict[str, Any]:
                        data_final,
                        hora_final,
                        km_final,
-                       COALESCE(condutor, '') AS condutor,
-                       COALESCE(destino, '') AS destino,
-                       COALESCE(placa, '') AS placa,
-                       COALESCE(veiculo, '') AS veiculo,
+                       COALESCE(condutor::text, '') AS condutor,
+                       COALESCE(destino::text, '') AS destino,
+                       COALESCE(placa::text, '') AS placa,
+                       COALESCE(veiculo::text, '') AS veiculo,
                        COALESCE(km_percorrido, 0) AS km_percorrido,
-                       COALESCE(tempo_de_uso, '') AS tempo_de_uso,
-                       COALESCE(registro_de_viagem, '') AS registro_de_viagem
+                       COALESCE(tempo_de_uso::text, '') AS tempo_de_uso,
+                       COALESCE(registro_de_viagem::text, '') AS registro_de_viagem
                 FROM controle_uso
                 WHERE data_final IS NULL OR km_final IS NULL OR km_final <= 0
                 ORDER BY data_inicial DESC, id DESC
@@ -239,13 +252,13 @@ def carregar_estado_frota() -> Dict[str, Any]:
                        data_final,
                        hora_final,
                        km_final,
-                       COALESCE(condutor, '') AS condutor,
-                       COALESCE(destino, '') AS destino,
-                       COALESCE(placa, '') AS placa,
-                       COALESCE(veiculo, '') AS veiculo,
+                       COALESCE(condutor::text, '') AS condutor,
+                       COALESCE(destino::text, '') AS destino,
+                       COALESCE(placa::text, '') AS placa,
+                       COALESCE(veiculo::text, '') AS veiculo,
                        COALESCE(km_percorrido, 0) AS km_percorrido,
-                       COALESCE(tempo_de_uso, '') AS tempo_de_uso,
-                       COALESCE(registro_de_viagem, '') AS registro_de_viagem
+                       COALESCE(tempo_de_uso::text, '') AS tempo_de_uso,
+                       COALESCE(registro_de_viagem::text, '') AS registro_de_viagem
                 FROM controle_uso
                 ORDER BY id DESC
                 LIMIT 100
@@ -290,16 +303,15 @@ def processar_acao_mobile(payload: Dict[str, Any]) -> Dict[str, Any]:
                 if not user_valido:
                     return {"status": "error", "message": "Usuário ou senha incorretos!"}
 
-                user_dict = {
-                    "id": user_valido.get("id"),
-                    "nome": user_valido.get("nome") or user_valido.get("usuario") or usuario_in,
-                    "usuario": str(user_valido.get("usuario") or usuario_in).strip().lower(),
-                    "acesso": str(user_valido.get("acesso") or "Geral").strip()
-                }
                 estado = carregar_estado_frota()
                 return {
                     "status": "success",
-                    "user": user_dict,
+                    "user": {
+                        "id": user_valido.get("id"),
+                        "nome": user_valido.get("nome"),
+                        "usuario": user_valido.get("usuario"),
+                        "acesso": user_valido.get("acesso")
+                    },
                     **estado
                 }
 
@@ -473,6 +485,7 @@ def main():
             return
 
     state = st.session_state["mobile_frota_state"]
+    # Recarrega usuários frescos caso necessário ao renderizar login
     dados_json_str = json.dumps(state["dados_iniciais"], default=str, ensure_ascii=False)
     dados_b64 = base64.b64encode(dados_json_str.encode("utf-8")).decode("ascii")
 
