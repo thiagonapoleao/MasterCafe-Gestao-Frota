@@ -4,7 +4,6 @@ import json
 import base64
 import tempfile
 import traceback
-import unicodedata
 from datetime import datetime, timezone, timedelta
 from typing import Dict, Any
 from pathlib import Path
@@ -63,7 +62,6 @@ BASE_DIR = Path(__file__).resolve().parent
 
 DATABASE_URL = "postgresql://postgres.asptoykwjnpxwvnixslw:napoleao140205@aws-1-us-east-1.pooler.supabase.com:6543/postgres"
 
-# 1. Localiza o mobile_frota.html (ou index.html)
 ARQUIVO_HTML_ORIGEM = None
 for caminho_teste in [
     BASE_DIR / "frontend" / "mobile_frota.html",
@@ -81,7 +79,6 @@ if ARQUIVO_HTML_ORIGEM is None:
     st.stop()
 
 
-# 2. Carrega o logotipo em Base64 (mesmo padrão do dashbord_frota)
 def obter_logo_base64() -> str:
     caminhos_possiveis = [
         BASE_DIR / "static" / "img" / "Logotipo.png",
@@ -100,7 +97,6 @@ def obter_logo_base64() -> str:
 
 LOGO_DATA_URI = obter_logo_base64()
 
-# 3. Prepara pasta isolada do componente bidirecional
 BUILD_COMPONENT_DIR = Path(tempfile.gettempdir()) / "app_mobile_frota_component"
 BUILD_COMPONENT_DIR.mkdir(parents=True, exist_ok=True)
 DESTINO_HTML = BUILD_COMPONENT_DIR / "index.html"
@@ -115,9 +111,6 @@ DESTINO_HTML.write_text(html_conteudo, encoding="utf-8")
 mobile_frota_component = components.declare_component("app_mobile_frota", path=str(BUILD_COMPONENT_DIR))
 
 
-# =========================================================================
-# CONEXÃO E UTILITÁRIOS DO BANCO DE DADOS
-# =========================================================================
 def get_db_connection(autocommit: bool = False):
     conn = psycopg.connect(
         DATABASE_URL,
@@ -187,16 +180,12 @@ def gerar_proximo_rv_postgres(cur, placa: str, ano_str: str) -> str:
 
 
 def buscar_usuarios_frota(cur) -> list:
-    cur.execute("""
-        SELECT id,
-               COALESCE(nome::text, usuario::text, 'Condutor') AS nome,
-               COALESCE(usuario::text, '') AS usuario,
-               COALESCE(senha::text, '') AS senha,
-               COALESCE(acesso::text, 'Geral') AS acesso
-        FROM usuario_frota
-        ORDER BY nome ASC
-    """)
-    return [dict(u) for u in (cur.fetchall() or [])]
+    try:
+        cur.execute("SELECT id, nome, usuario, senha, acesso FROM usuario_frota ORDER BY nome ASC")
+        return [dict(u) for u in (cur.fetchall() or [])]
+    except Exception:
+        cur.execute("SELECT nome, usuario, senha, acesso FROM usuario_frota ORDER BY nome ASC")
+        return [dict(u) for u in (cur.fetchall() or [])]
 
 
 def carregar_estado_frota() -> Dict[str, Any]:
@@ -211,12 +200,12 @@ def carregar_estado_frota() -> Dict[str, Any]:
 
             cur.execute("""
                 SELECT id,
-                       COALESCE(placa::text, '') AS placa,
-                       COALESCE(descricao::text, '') AS descricao,
-                       COALESCE(local_pernoite::text, 'Geral') AS local_pernoite,
-                       COALESCE(tipo::text, '') AS tipo
+                       COALESCE(placa, '') AS placa,
+                       COALESCE(descricao, '') AS descricao,
+                       COALESCE(local_pernoite, 'Geral') AS local_pernoite,
+                       COALESCE(tipo, '') AS tipo
                 FROM frota
-                WHERE placa IS NOT NULL AND TRIM(placa::text) <> ''
+                WHERE placa IS NOT NULL AND TRIM(placa) <> ''
                 ORDER BY placa ASC
             """)
             frota = [dict(f) for f in (cur.fetchall() or [])]
@@ -229,13 +218,13 @@ def carregar_estado_frota() -> Dict[str, Any]:
                        data_final,
                        hora_final,
                        km_final,
-                       COALESCE(condutor::text, '') AS condutor,
-                       COALESCE(destino::text, '') AS destino,
-                       COALESCE(placa::text, '') AS placa,
-                       COALESCE(veiculo::text, '') AS veiculo,
+                       COALESCE(condutor, '') AS condutor,
+                       COALESCE(destino, '') AS destino,
+                       COALESCE(placa, '') AS placa,
+                       COALESCE(veiculo, '') AS veiculo,
                        COALESCE(km_percorrido, 0) AS km_percorrido,
-                       COALESCE(tempo_de_uso::text, '') AS tempo_de_uso,
-                       COALESCE(registro_de_viagem::text, '') AS registro_de_viagem
+                       COALESCE(tempo_de_uso, '') AS tempo_de_uso,
+                       COALESCE(registro_de_viagem, '') AS registro_de_viagem
                 FROM controle_uso
                 WHERE data_final IS NULL OR km_final IS NULL OR km_final <= 0
                 ORDER BY data_inicial DESC, id DESC
@@ -250,13 +239,13 @@ def carregar_estado_frota() -> Dict[str, Any]:
                        data_final,
                        hora_final,
                        km_final,
-                       COALESCE(condutor::text, '') AS condutor,
-                       COALESCE(destino::text, '') AS destino,
-                       COALESCE(placa::text, '') AS placa,
-                       COALESCE(veiculo::text, '') AS veiculo,
+                       COALESCE(condutor, '') AS condutor,
+                       COALESCE(destino, '') AS destino,
+                       COALESCE(placa, '') AS placa,
+                       COALESCE(veiculo, '') AS veiculo,
                        COALESCE(km_percorrido, 0) AS km_percorrido,
-                       COALESCE(tempo_de_uso::text, '') AS tempo_de_uso,
-                       COALESCE(registro_de_viagem::text, '') AS registro_de_viagem
+                       COALESCE(tempo_de_uso, '') AS tempo_de_uso,
+                       COALESCE(registro_de_viagem, '') AS registro_de_viagem
                 FROM controle_uso
                 ORDER BY id DESC
                 LIMIT 100
@@ -286,35 +275,31 @@ def processar_acao_mobile(payload: Dict[str, Any]) -> Dict[str, Any]:
 
             if acao == "login":
                 usuario_in = str(payload.get("usuario") or "").strip().lower()
-                senha_in = str(payload.get("senha") or "").strip()
-
-                if not usuario_in or not senha_in:
-                    return {"status": "error", "message": "Informe o usuário e a senha."}
+                senha_in = str(payload.get("senha") or "").strip().lower()
 
                 todos_usuarios = buscar_usuarios_frota(cur)
-                if not todos_usuarios:
-                    return {"status": "error", "message": "Nenhum usuário encontrado na tabela usuario_frota."}
+                user_valido = next(
+                    (
+                        x for x in todos_usuarios
+                        if str(x.get("usuario") or "").strip().lower() == usuario_in
+                        and str(x.get("senha") or "").strip().lower() == senha_in
+                    ),
+                    None
+                )
 
-                user_encontrado = None
-                for u_row in todos_usuarios:
-                    u_db = str(u_row.get("usuario") or "").strip().lower()
-                    s_db = str(u_row.get("senha") or "").strip()
-                    if u_db == usuario_in and s_db == senha_in:
-                        user_encontrado = {
-                            "id": u_row.get("id"),
-                            "nome": u_row.get("nome") or u_row.get("usuario"),
-                            "usuario": u_db,
-                            "acesso": u_row.get("acesso") or "Geral"
-                        }
-                        break
+                if not user_valido:
+                    return {"status": "error", "message": "Usuário ou senha incorretos!"}
 
-                if not user_encontrado:
-                    return {"status": "error", "message": "Usuário ou senha incorretos na tabela usuario_frota!"}
-
+                user_dict = {
+                    "id": user_valido.get("id"),
+                    "nome": user_valido.get("nome") or user_valido.get("usuario") or usuario_in,
+                    "usuario": str(user_valido.get("usuario") or usuario_in).strip().lower(),
+                    "acesso": str(user_valido.get("acesso") or "Geral").strip()
+                }
                 estado = carregar_estado_frota()
                 return {
                     "status": "success",
-                    "user": user_encontrado,
+                    "user": user_dict,
                     **estado
                 }
 
