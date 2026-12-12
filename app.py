@@ -131,6 +131,7 @@ def serializar_linha_controle_uso(row: Dict[str, Any]) -> Dict[str, Any]:
 def carregar_dados_iniciais_banco() -> Dict[str, Any]:
     usuarios = []
     viagens = []
+    locais_pernoite = []
 
     with get_db_connection(autocommit=True) as conn:
         with conn.cursor() as cur:
@@ -139,9 +140,32 @@ def carregar_dados_iniciais_banco() -> Dict[str, Any]:
                 cur.execute("SELECT id, nome, usuario, senha, acesso FROM usuario_frota ORDER BY nome ASC")
                 usuarios = [dict(u) for u in (cur.fetchall() or [])]
             except Exception:
-                usuarios = []
+                try:
+                    cur.execute("SELECT nome, usuario, senha, acesso FROM usuario_frota ORDER BY nome ASC")
+                    usuarios = [dict(u) for u in (cur.fetchall() or [])]
+                except Exception:
+                    usuarios = []
 
-            # 2. Controle de Uso (tabela controle_uso)
+            # 2. Locais de Pernoite distintos da tabela frota (para Nível de Acesso)
+            try:
+                cur.execute("SELECT * FROM frota LIMIT 0")
+                cols_frota = [d[0] for d in (cur.description or [])]
+                col_pernoite = next(
+                    (c for c in cols_frota if c.lower().replace(" ", "_") in ("local_pernoite", "localdepernoite")),
+                    None
+                )
+                if col_pernoite:
+                    cur.execute(
+                        f'SELECT DISTINCT TRIM("{col_pernoite}"::text) AS local '
+                        f'FROM frota '
+                        f'WHERE "{col_pernoite}" IS NOT NULL AND TRIM("{col_pernoite}"::text) <> \'\' '
+                        f'ORDER BY 1 ASC'
+                    )
+                    locais_pernoite = [r["local"] for r in (cur.fetchall() or []) if r.get("local")]
+            except Exception:
+                locais_pernoite = []
+
+            # 3. Controle de Uso (tabela controle_uso)
             cur.execute("""
                 SELECT id,
                        data_inicial,
@@ -165,38 +189,19 @@ def carregar_dados_iniciais_banco() -> Dict[str, Any]:
 
     return {
         "usuarios": usuarios,
+        "locais_pernoite": locais_pernoite,
         "viagens": viagens
     }
 
 
 def executar_sync_tempo_real() -> Dict[str, Any]:
     try:
-        with get_db_connection(autocommit=True) as conn:
-            with conn.cursor() as cur:
-                cur.execute("""
-                    SELECT id,
-                           data_inicial,
-                           hora_inicial,
-                           COALESCE(km_inicial, 0) AS km_inicial,
-                           data_final,
-                           hora_final,
-                           km_final,
-                           COALESCE(condutor, '') AS condutor,
-                           COALESCE(destino, '') AS destino,
-                           COALESCE(placa, '') AS placa,
-                           COALESCE(veiculo, '') AS veiculo,
-                           COALESCE(km_percorrido, 0) AS km_percorrido,
-                           COALESCE(tempo_de_uso, '') AS tempo_de_uso,
-                           COALESCE(registro_de_viagem, '') AS registro_de_viagem
-                    FROM controle_uso
-                    ORDER BY data_inicial DESC, id DESC
-                """)
-                viagens_raw = cur.fetchall() or []
-                viagens = [serializar_linha_controle_uso(r) for r in viagens_raw]
-
+        dados = carregar_dados_iniciais_banco()
         return {
             "status": "success",
-            "viagens": viagens
+            "viagens": dados["viagens"],
+            "usuarios": dados["usuarios"],
+            "locais_pernoite": dados["locais_pernoite"]
         }
     except Exception as e:
         return {"status": "error", "detail": str(e), "message": str(e)}
@@ -278,14 +283,10 @@ def processar_acao_banco(payload: Dict[str, Any]) -> Dict[str, Any]:
                 nome_usr = str(payload.get("nome") or payload.get("Nome") or "").strip()
                 login_usr = str(payload.get("usuario") or payload.get("Usuario") or "").strip().lower()
                 senha_usr = str(payload.get("senha") or payload.get("Senha") or "").strip()
-                acesso_usr = str(payload.get("acesso") or payload.get("Acesso") or "Atendente").strip()
+                acesso_usr = str(payload.get("acesso") or payload.get("Acesso") or "").strip()
 
-                if not nome_usr or not login_usr or not senha_usr:
-                    raise ValueError("Nome, usuário e senha numérica são obrigatórios.")
-                if not senha_usr.isdigit():
-                    raise ValueError("A senha deve conter apenas números.")
-                if acesso_usr not in ["Geral", "Atendente"]:
-                    acesso_usr = "Atendente"
+                if not nome_usr or not login_usr or not senha_usr or not acesso_usr:
+                    raise ValueError("Nome, usuário, senha e nível de acesso são obrigatórios.")
 
                 preposicoes = {"de", "da", "do", "das", "dos", "e"}
                 partes_nome = nome_usr.split()
@@ -293,6 +294,10 @@ def processar_acao_banco(payload: Dict[str, Any]) -> Dict[str, Any]:
                     p.lower() if (i > 0 and p.lower() in preposicoes) else p.capitalize()
                     for i, p in enumerate(partes_nome)
                 )
+
+                cur.execute("SELECT * FROM usuario_frota LIMIT 0")
+                cols_usr = [d[0].lower() for d in (cur.description or [])]
+                tem_id = "id" in cols_usr
 
                 if acao == "inserir_usuario":
                     cur.execute("SELECT 1 FROM usuario_frota WHERE LOWER(TRIM(usuario)) = %s", (login_usr,))
@@ -306,7 +311,7 @@ def processar_acao_banco(payload: Dict[str, Any]) -> Dict[str, Any]:
                     usr_id = payload.get("id")
                     usuario_original = str(payload.get("usuarioOriginal") or login_usr).strip().lower()
 
-                    if usr_id:
+                    if tem_id and usr_id:
                         cur.execute("""
                             UPDATE usuario_frota
                             SET nome = %s, usuario = %s, senha = %s, acesso = %s
@@ -320,13 +325,17 @@ def processar_acao_banco(payload: Dict[str, Any]) -> Dict[str, Any]:
                         """, (nome_formatado, login_usr, senha_usr, acesso_usr, usuario_original))
 
                 conn.commit()
-                return {"status": "success", "message": f"Usuário '{login_usr}' salvo com sucesso."}
+                return {"status": "success", "message": f"Usuário '{login_usr}' salvo com sucesso em usuario_frota."}
 
             elif acao == "excluir_usuario":
                 usr_id = payload.get("id")
                 login_del = str(payload.get("usuario") or "").strip().lower()
 
-                if usr_id:
+                cur.execute("SELECT * FROM usuario_frota LIMIT 0")
+                cols_usr = [d[0].lower() for d in (cur.description or [])]
+                tem_id = "id" in cols_usr
+
+                if tem_id and usr_id:
                     cur.execute("DELETE FROM usuario_frota WHERE id = %s", (usr_id,))
                 elif login_del:
                     cur.execute("DELETE FROM usuario_frota WHERE LOWER(TRIM(usuario)) = %s", (login_del,))
@@ -334,7 +343,7 @@ def processar_acao_banco(payload: Dict[str, Any]) -> Dict[str, Any]:
                     raise ValueError("Identificador do usuário ausente para exclusão.")
 
                 conn.commit()
-                return {"status": "success", "message": f"Usuário '{login_del}' excluído com sucesso."}
+                return {"status": "success", "message": f"Usuário '{login_del}' excluído com sucesso de usuario_frota."}
 
     except Exception as e:
         if conn:
