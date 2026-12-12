@@ -6,7 +6,7 @@ import tempfile
 import traceback
 import unicodedata
 from datetime import datetime, timezone, timedelta
-from typing import Dict, Any, Optional
+from typing import Dict, Any
 from pathlib import Path
 
 import streamlit as st
@@ -156,7 +156,6 @@ def serializar_viagem(row: Dict[str, Any]) -> Dict[str, Any]:
 
 
 def calcular_tempo_de_uso(data_ini: str, hora_ini: str, data_fim: str, hora_fim: str) -> str:
-    """Calcula diferença entre saída e retorno no formato HHh MMmin."""
     try:
         dt_ini = datetime.strptime(f"{data_ini.strip()} {hora_ini.strip()[:5]}", "%Y-%m-%d %H:%M")
         dt_fim = datetime.strptime(f"{data_fim.strip()} {hora_fim.strip()[:5]}", "%Y-%m-%d %H:%M")
@@ -171,10 +170,6 @@ def calcular_tempo_de_uso(data_ini: str, hora_ini: str, data_fim: str, hora_fim:
 
 
 def gerar_proximo_rv_postgres(cur, placa: str, ano_str: str) -> str:
-    """
-    Gera RV-PPPPPPP-AAAA-0000 consultando controle_uso com trava transacional
-    para evitar colisão de sequencial na mesma placa/ano.
-    """
     placa_limpa = limpar_placa(placa)
     chave_lock = abs(hash(f"{placa_limpa}_{ano_str}")) % 2147483647
     cur.execute("SELECT pg_advisory_xact_lock(%s)", (chave_lock,))
@@ -198,15 +193,43 @@ def gerar_proximo_rv_postgres(cur, placa: str, ano_str: str) -> str:
     return f"{prefixo}{str(maior_seq + 1).zfill(4)}"
 
 
+def buscar_usuarios_frota(cur) -> list:
+    try:
+        cur.execute("""
+            SELECT id,
+                   COALESCE(nome, usuario, 'Condutor') AS nome,
+                   COALESCE(usuario, '') AS usuario,
+                   COALESCE(senha::text, '') AS senha,
+                   COALESCE(acesso, 'Geral') AS acesso
+            FROM usuario_frota
+            ORDER BY nome ASC
+        """)
+        return [dict(u) for u in (cur.fetchall() or [])]
+    except Exception:
+        cur.execute("""
+            SELECT COALESCE(nome, usuario, 'Condutor') AS nome,
+                   COALESCE(usuario, '') AS usuario,
+                   COALESCE(senha::text, '') AS senha,
+                   COALESCE(acesso, 'Geral') AS acesso
+            FROM usuario_frota
+            ORDER BY nome ASC
+        """)
+        return [dict(u) for u in (cur.fetchall() or [])]
+
+
 def carregar_estado_frota() -> Dict[str, Any]:
-    """Carrega veículos (frota) e viagens em aberto (controle_uso)."""
+    """Carrega usuários (usuario_frota), veículos (frota) e viagens (controle_uso)."""
+    usuarios = []
     frota = []
     viagens_abertas = []
     ultimas_viagens = []
 
     with get_db_connection(autocommit=True) as conn:
         with conn.cursor() as cur:
-            # 1. Tabela frota
+            # 1. Tabela usuario_frota
+            usuarios = buscar_usuarios_frota(cur)
+
+            # 2. Tabela frota
             cur.execute("""
                 SELECT id,
                        COALESCE(placa, '') AS placa,
@@ -219,7 +242,7 @@ def carregar_estado_frota() -> Dict[str, Any]:
             """)
             frota = [dict(f) for f in (cur.fetchall() or [])]
 
-            # 2. Viagens em aberto na tabela controle_uso
+            # 3. Viagens em aberto na tabela controle_uso
             cur.execute("""
                 SELECT id,
                        data_inicial,
@@ -241,7 +264,7 @@ def carregar_estado_frota() -> Dict[str, Any]:
             """)
             viagens_abertas = [serializar_viagem(r) for r in (cur.fetchall() or [])]
 
-            # 3. Últimas 30 viagens (para prévia de próximo RV e histórico rápido)
+            # 4. Últimas 100 viagens (para cálculo do próximo RV)
             cur.execute("""
                 SELECT id,
                        data_inicial,
@@ -265,6 +288,7 @@ def carregar_estado_frota() -> Dict[str, Any]:
 
     agora = agora_brasil()
     return {
+        "usuarios": usuarios,
         "frota": frota,
         "viagens_abertas": viagens_abertas,
         "ultimas_viagens": ultimas_viagens,
@@ -284,11 +308,14 @@ def processar_acao_mobile(payload: Dict[str, Any]) -> Dict[str, Any]:
         with conn.cursor() as cur:
 
             # =================================================================
-            # 1. LOGIN (usuario_frota) + RETORNA VIAGEM ABERTA DO CONDUTOR
+            # 1. LOGIN NA TABELA usuario_frota
             # =================================================================
             if acao == "login":
                 usuario_in = str(payload.get("usuario") or "").strip().lower()
                 senha_in = str(payload.get("senha") or "").strip()
+
+                if not usuario_in or not senha_in:
+                    return {"status": "error", "message": "Informe o usuário e a senha."}
 
                 cur.execute("""
                     SELECT id,
@@ -296,12 +323,13 @@ def processar_acao_mobile(payload: Dict[str, Any]) -> Dict[str, Any]:
                            COALESCE(usuario, '') AS usuario,
                            COALESCE(acesso, 'Geral') AS acesso
                     FROM usuario_frota
-                    WHERE LOWER(TRIM(usuario)) = %s AND TRIM(senha) = %s
+                    WHERE LOWER(TRIM(usuario)) = %s
+                      AND LOWER(TRIM(senha::text)) = LOWER(%s)
                     LIMIT 1
                 """, (usuario_in, senha_in))
                 user_row = cur.fetchone()
                 if not user_row:
-                    return {"status": "error", "message": "Usuário ou senha incorretos."}
+                    return {"status": "error", "message": "Usuário ou senha incorretos na tabela usuario_frota."}
 
                 user_dict = dict(user_row)
                 estado = carregar_estado_frota()
