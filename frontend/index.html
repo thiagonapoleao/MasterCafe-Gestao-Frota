@@ -291,7 +291,6 @@
         <div>
           <label class="block text-xs font-bold text-slate-700 mb-1">Senha *</label>
           <input type="password" id="globalLoginPass" placeholder="••••••••" required
-            oninput="this.value = this.value.toLowerCase()"
             class="w-full text-sm rounded-xl border border-slate-300 bg-slate-50 px-3.5 py-2.5 text-slate-800 focus:outline-none focus:ring-2 focus:ring-sky-500">
         </div>
         <div id="globalLoginErro"
@@ -372,7 +371,6 @@
 
         <!-- 5 CARDS KPIS PRINCIPAIS -->
         <section class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-4">
-          <!-- 1. Total de Viagens -->
           <div class="kpi-card p-4 rounded-2xl shadow-sm flex flex-col justify-between">
             <div class="flex items-center justify-between">
               <span class="text-[11px] font-bold text-slate-500 uppercase tracking-wider">Total de Viagens</span>
@@ -384,7 +382,6 @@
             </div>
           </div>
 
-          <!-- 2. Veículos em Aberto -->
           <div class="kpi-card p-4 rounded-2xl shadow-sm flex flex-col justify-between border-amber-300 bg-amber-50/30">
             <div class="flex items-center justify-between">
               <span class="text-[11px] font-bold text-amber-700 uppercase tracking-wider">Veículos em Aberto</span>
@@ -396,7 +393,6 @@
             </div>
           </div>
 
-          <!-- 3. Km Total Rodado -->
           <div class="kpi-card p-4 rounded-2xl shadow-sm flex flex-col justify-between border-emerald-200">
             <div class="flex items-center justify-between">
               <span class="text-[11px] font-bold text-emerald-700 uppercase tracking-wider">Km Total Rodado</span>
@@ -408,7 +404,6 @@
             </div>
           </div>
 
-          <!-- 4. Média Km / Viagem -->
           <div class="kpi-card p-4 rounded-2xl shadow-sm flex flex-col justify-between border-indigo-200">
             <div class="flex items-center justify-between">
               <span class="text-[11px] font-bold text-indigo-700 uppercase tracking-wider">Média Km / Viagem</span>
@@ -420,7 +415,6 @@
             </div>
           </div>
 
-          <!-- 5. Viagens Concluídas -->
           <div class="kpi-card p-4 rounded-2xl shadow-sm flex flex-col justify-between border-cyan-200">
             <div class="flex items-center justify-between">
               <span class="text-[11px] font-bold text-cyan-700 uppercase tracking-wider">Viagens Concluídas</span>
@@ -504,14 +498,14 @@
       </div>
 
       <!-- ========================================================================= -->
-      <!-- PÁGINA 2: CADASTRO DE USUÁRIOS (usuario_frota)                            -->
+      <!-- PÁGINA 2: CADASTRO DE USUÁRIOS (tabela usuario_frota)                     -->
       <!-- ========================================================================= -->
       <div id="pageUsuarios" class="hidden space-y-6">
         <div class="bg-white rounded-2xl shadow-sm border border-slate-200 p-6">
           <div class="flex flex-wrap items-center justify-between gap-3 mb-5 pb-4 border-b border-slate-100">
             <div>
               <h2 class="text-lg font-extrabold text-slate-800">Cadastro e Controle de Usuários</h2>
-              <p class="text-xs text-slate-500">Gerencie acessos do sistema (login gerado automaticamente a partir do nome completo).</p>
+              <p class="text-xs text-slate-500">Gerencie acessos do sistema (tabela usuario_frota · nível de acesso vinculado ao Local de Pernoite da Frota).</p>
             </div>
             <span id="badgeModoUsuario" class="px-3 py-1 rounded-full text-xs font-bold bg-amber-100 text-amber-800">
               Modo: Novo Cadastro
@@ -523,6 +517,7 @@
             <input type="hidden" id="usrEditId" value="">
             <input type="hidden" id="usrEditOriginal" value="">
 
+            <!-- Nome Completo -->
             <div class="md:col-span-4">
               <label class="block text-xs font-bold text-slate-700 mb-1">Nome Completo *</label>
               <input type="text" id="usrNome" required placeholder="Ex: João Silva" oninput="atualizarPreviewUsuario()"
@@ -530,6 +525,7 @@
                 class="w-full px-3 py-2 text-sm border border-slate-300 rounded-xl focus:ring-2 focus:ring-amber-500 focus:border-amber-500 outline-none">
             </div>
 
+            <!-- Usuário (Gerado Automaticamente) -->
             <div class="md:col-span-3">
               <label class="block text-xs font-bold text-slate-700 mb-1">Usuário (Automático) *</label>
               <input type="text" id="usrLogin" required readonly placeholder="jsilva"
@@ -537,22 +533,24 @@
               <span class="text-[11px] text-slate-400">1ª letra do nome + último sobrenome</span>
             </div>
 
+            <!-- Senha (Letras e Números) -->
             <div class="md:col-span-2">
-              <label class="block text-xs font-bold text-slate-700 mb-1">Senha (Numérica) *</label>
-              <input type="password" id="usrSenha" required inputmode="numeric" pattern="[0-9]+" maxlength="12"
-                placeholder="Somente números" oninput="this.value = this.value.replace(/\D/g, '')"
-                class="w-full px-3 py-2 text-sm border border-slate-300 rounded-xl focus:ring-2 focus:ring-amber-500 focus:border-amber-500 outline-none">
+              <label class="block text-xs font-bold text-slate-700 mb-1">Senha (Letras/Números) *</label>
+              <input type="text" id="usrSenha" required maxlength="30"
+                placeholder="Ex: frota2026"
+                class="w-full px-3 py-2 text-sm font-mono border border-slate-300 rounded-xl focus:ring-2 focus:ring-amber-500 focus:border-amber-500 outline-none">
             </div>
 
+            <!-- Perfil / Nível de Acesso (Locais de Pernoite da tabela Frota) -->
             <div class="md:col-span-3">
-              <label class="block text-xs font-bold text-slate-700 mb-1">Nível de Acesso *</label>
+              <label class="block text-xs font-bold text-slate-700 mb-1">Nível de Acesso (Local Pernoite) *</label>
               <select id="usrAcesso" required
                 class="w-full px-3 py-2 text-sm border border-slate-300 rounded-xl bg-white focus:ring-2 focus:ring-amber-500 focus:border-amber-500 outline-none">
-                <option value="Atendente">Atendente (Acesso Operacional)</option>
-                <option value="Geral">Geral (Acesso Total)</option>
+                <option value="" disabled selected>Selecione o nível...</option>
               </select>
             </div>
 
+            <!-- Botões de Ação -->
             <div class="md:col-span-12 flex flex-wrap items-center justify-end gap-2 pt-2">
               <button type="button" onclick="limparFormularioUsuario()"
                 class="px-4 py-2 text-xs font-bold text-slate-600 bg-slate-100 hover:bg-slate-200 rounded-xl transition cursor-pointer">
@@ -566,9 +564,10 @@
           </form>
         </div>
 
+        <!-- Tabela de Usuários Cadastrados (usuario_frota) -->
         <div class="bg-white rounded-2xl shadow-sm border border-slate-200 overflow-hidden">
           <div class="px-6 py-4 border-b border-slate-100 flex items-center justify-between">
-            <h3 class="text-sm font-extrabold text-slate-800">Usuários Cadastrados</h3>
+            <h3 class="text-sm font-extrabold text-slate-800">Usuários Cadastrados (usuario_frota)</h3>
             <span id="contadorUsuarios" class="text-xs font-semibold text-slate-500">0 usuários</span>
           </div>
           <div class="overflow-x-auto">
@@ -578,7 +577,7 @@
                   <th class="py-3 px-4 font-bold">Nome</th>
                   <th class="py-3 px-4 font-bold">Usuário</th>
                   <th class="py-3 px-4 font-bold">Senha</th>
-                  <th class="py-3 px-4 font-bold">Acesso</th>
+                  <th class="py-3 px-4 font-bold">Nível de Acesso</th>
                   <th class="py-3 px-4 font-bold text-right">Ações</th>
                 </tr>
               </thead>
@@ -609,6 +608,7 @@
 
     let dadosFrotas = {};
     let listaViagensFrotas = [];
+    let listaLocaisPernoite = [];
 
     let operadorLogado = "";
     let loginUsuarioConectado = "";
@@ -674,7 +674,7 @@
         btnUsuarios.classList.toggle('hidden', !isGeral);
       }
       const badgeHeader = document.getElementById('badgeHeaderNivelAcesso');
-      if (badgeHeader) badgeHeader.innerText = nivelAcessoLogado || 'Atendente';
+      if (badgeHeader) badgeHeader.innerText = nivelAcessoLogado || 'Operacional';
     }
 
     function verificarEstadoAutenticacao() {
@@ -690,6 +690,7 @@
 
         document.getElementById('labelHeaderOperador').innerText = operadorLogado;
         aplicarPermissoesPorPerfil();
+        popularSelectNivelAcesso();
 
         let abaDesejada = 'dashboardFrotas';
         try {
@@ -719,7 +720,7 @@
         const erroBox = document.getElementById('globalLoginErro');
 
         const u = (userEl ? userEl.value : '').trim().toLowerCase();
-        const p = (passEl ? passEl.value : '').trim().toLowerCase();
+        const p = (passEl ? passEl.value : '').trim();
 
         const listaUsuarios = (dadosFrotas && Array.isArray(dadosFrotas.usuarios)) ? dadosFrotas.usuarios : [];
 
@@ -730,15 +731,15 @@
 
         const userValido = listaUsuarios.find(x => {
           const usrBanco = String(x.usuario || x.Usuario || '').trim().toLowerCase();
-          const senBanco = String(x.senha || x.Senha || '').trim().toLowerCase();
-          return usrBanco === u && senBanco === p;
+          const senBanco = String(x.senha || x.Senha || '').trim();
+          return usrBanco === u && senBanco.toLowerCase() === p.toLowerCase();
         });
 
         if (userValido) {
           if (erroBox) erroBox.classList.add('hidden');
           operadorLogado = String(userValido.nome || userValido.Nome || userValido.usuario || u);
           loginUsuarioConectado = String(userValido.usuario || u);
-          nivelAcessoLogado = String(userValido.acesso || userValido.Acesso || "Atendente");
+          nivelAcessoLogado = String(userValido.acesso || userValido.Acesso || "Geral");
 
           try {
             sessionStorage.setItem('frotas_operador_conectado', operadorLogado);
@@ -814,6 +815,7 @@
       if (page === 'dashboardFrotas') {
         atualizarDashboardFrotas();
       } else if (page === 'usuarios') {
+        popularSelectNivelAcesso();
         renderizarTabelaUsuarios();
       }
       lucide.createIcons();
@@ -1237,7 +1239,15 @@
           assinaturaViagensAtual = novaAssinatura;
           dadosFrotas.viagens = novasViagens;
           listaViagensFrotas = novasViagens;
+          if (Array.isArray(resultado.usuarios)) {
+            dadosFrotas.usuarios = resultado.usuarios;
+          }
+          if (Array.isArray(resultado.locais_pernoite)) {
+            listaLocaisPernoite = resultado.locais_pernoite;
+            popularSelectNivelAcesso();
+          }
           atualizarDashboardFrotas();
+          renderizarTabelaUsuarios();
         }
       } catch (e) {
       } finally {
@@ -1259,8 +1269,41 @@
     }, 15000);
 
     // =========================================================================
-    // INÍCIO: CRUD de Usuários (usuario_frota)
+    // INÍCIO: CRUD de Usuários (usuario_frota) + Nível de Acesso (frota.local_pernoite)
     // =========================================================================
+    function popularSelectNivelAcesso(valorSelecionado = '') {
+      const selectAcesso = document.getElementById('usrAcesso');
+      if (!selectAcesso) return;
+
+      const valorAtual = valorSelecionado || selectAcesso.value;
+      const locais = Array.isArray(listaLocaisPernoite) ? listaLocaisPernoite : [];
+
+      const opcoesSet = new Set(['Geral']);
+      locais.forEach(loc => {
+        const s = String(loc || '').trim();
+        if (s) opcoesSet.add(s);
+      });
+      if (valorAtual) {
+        opcoesSet.add(valorAtual);
+      }
+
+      selectAcesso.innerHTML = '<option value="" disabled>Selecione o nível de acesso...</option>';
+      Array.from(opcoesSet).forEach(opcao => {
+        const opt = document.createElement('option');
+        opt.value = opcao;
+        opt.textContent = opcao === 'Geral' ? 'Geral (Acesso Total)' : opcao;
+        selectAcesso.appendChild(opt);
+      });
+
+      if (valorAtual && opcoesSet.has(valorAtual)) {
+        selectAcesso.value = valorAtual;
+      } else if (locais.length > 0) {
+        selectAcesso.value = locais[0];
+      } else {
+        selectAcesso.value = 'Geral';
+      }
+    }
+
     function removerAcentosParaLogin(texto) {
       return String(texto || '')
         .normalize('NFD')
@@ -1317,7 +1360,7 @@
       document.getElementById('usrNome').value = '';
       document.getElementById('usrLogin').value = '';
       document.getElementById('usrSenha').value = '';
-      document.getElementById('usrAcesso').value = 'Atendente';
+      popularSelectNivelAcesso();
       document.getElementById('badgeModoUsuario').textContent = 'Modo: Novo Cadastro';
       document.getElementById('badgeModoUsuario').className = 'px-3 py-1 rounded-full text-xs font-bold bg-amber-100 text-amber-800';
       document.getElementById('btnSalvarUsuario').textContent = 'Salvar Usuário';
@@ -1332,7 +1375,7 @@
       if (contador) contador.textContent = `${lista.length} usuário(s)`;
 
       if (lista.length === 0) {
-        tbody.innerHTML = '<tr><td colspan="5" class="py-6 text-center text-slate-400">Nenhum usuário cadastrado.</td></tr>';
+        tbody.innerHTML = '<tr><td colspan="5" class="py-6 text-center text-slate-400">Nenhum usuário cadastrado em usuario_frota.</td></tr>';
         return;
       }
 
@@ -1340,10 +1383,10 @@
         const nome = String(u.nome || '');
         const usuario = String(u.usuario || '');
         const senha = String(u.senha || '');
-        const acesso = String(u.acesso || 'Atendente');
+        const acesso = String(u.acesso || '');
         const badgeAcesso = acesso.toLowerCase() === 'geral'
           ? 'bg-emerald-100 text-emerald-800'
-          : 'bg-slate-100 text-slate-700';
+          : 'bg-sky-100 text-sky-800';
 
         return `
           <tr class="hover:bg-slate-50 transition">
@@ -1376,7 +1419,7 @@
       document.getElementById('usrNome').value = formatarNomeCapitalizado(u.nome || '');
       document.getElementById('usrLogin').value = (u.usuario || '').toLowerCase();
       document.getElementById('usrSenha').value = String(u.senha || '');
-      document.getElementById('usrAcesso').value = (u.acesso === 'Geral') ? 'Geral' : 'Atendente';
+      popularSelectNivelAcesso(u.acesso || 'Geral');
 
       document.getElementById('badgeModoUsuario').textContent = `Editando: ${u.usuario}`;
       document.getElementById('badgeModoUsuario').className = 'px-3 py-1 rounded-full text-xs font-bold bg-blue-100 text-blue-800';
@@ -1391,7 +1434,7 @@
       const usuarioOriginal = document.getElementById('usrEditOriginal').value.trim().toLowerCase();
       const nome = formatarNomeCapitalizado(document.getElementById('usrNome').value);
       const usuario = gerarLoginAutomatico(nome);
-      const senha = document.getElementById('usrSenha').value.replace(/\D/g, '');
+      const senha = document.getElementById('usrSenha').value.trim();
       const acesso = document.getElementById('usrAcesso').value;
 
       if (!nome || !usuario) {
@@ -1399,7 +1442,11 @@
         return;
       }
       if (!senha) {
-        alert('A senha é obrigatória e deve conter apenas números.');
+        alert('A senha é obrigatória (pode conter letras e números).');
+        return;
+      }
+      if (!acesso) {
+        alert('Selecione um nível de acesso.');
         return;
       }
 
@@ -1501,6 +1548,7 @@
 
         dadosFrotas = args.dados_frotas_b64 ? decodificarBase64Utf8(args.dados_frotas_b64) : {};
         listaViagensFrotas = Array.isArray(dadosFrotas.viagens) ? dadosFrotas.viagens : [];
+        listaLocaisPernoite = Array.isArray(dadosFrotas.locais_pernoite) ? dadosFrotas.locais_pernoite : [];
         assinaturaViagensAtual = JSON.stringify(listaViagensFrotas);
 
         const inputDataDia = document.getElementById('filterDataCarrosDia');
