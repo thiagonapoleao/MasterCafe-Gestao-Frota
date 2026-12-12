@@ -23,7 +23,7 @@ def obter_agora_brasil():
 
 
 # -------------------------------------------------------------
-# 1. CONFIGURAÇÃO DA PÁGINA E CSS
+# 1. CONFIGURAÇÃO DA PÁGINA E CSS (CAMPOS DE FORMULÁRIO BRANCOS)
 # -------------------------------------------------------------
 st.set_page_config(
     page_title="Gestão de Frota",
@@ -72,6 +72,7 @@ st.markdown("""
         }
 
         :root, html, body, .stApp, [data-testid="stAppViewContainer"] {
+            color-scheme: light !important;
             background-color: #110426 !important;
             background-image: 
                 radial-gradient(at 93.6% 5.6%, hsla(267.8, 100%, 14%, 1) 0%, hsla(267.8, 100%, 14%, 0) 100%), 
@@ -210,7 +211,7 @@ st.markdown("""
         }
 
         [data-testid="stForm"] {
-            background-color: transparent !important;
+            background-color: #FFFFFF !important;
             border: none !important;
             box-shadow: none !important;
             padding: 0px !important;
@@ -242,40 +243,124 @@ st.markdown("""
             color: #1E3A8A !important;
         }
 
+        /* =====================================================================
+           FORÇA FUNDO BRANCO (#FFFFFF) E TEXTO ESCURO EM TODOS OS CAMPOS DE INPUT
+           ===================================================================== */
         div[data-baseweb="input"],
         div[data-baseweb="base-input"],
         div[data-baseweb="select"],
         div[data-baseweb="select"] > div,
-        div[data-testid="stTextInput"] > div,
-        div[data-testid="stDateInput"] > div,
-        div[data-testid="stTimeInput"] > div,
-        div[data-testid="stNumberInput"] > div,
-        div[data-testid="stNumberInputContainer"] {
-            background-color: #F8FAFC !important;
-            border: 1px solid #CBD5E1 !important;
+        div[data-baseweb="select"] > div > div,
+        div[data-testid="stTextInput"] div[data-baseweb="input"],
+        div[data-testid="stTextInput"] div[data-baseweb="base-input"],
+        div[data-testid="stDateInput"] div[data-baseweb="input"],
+        div[data-testid="stDateInput"] div[data-baseweb="base-input"],
+        div[data-testid="stTimeInput"] div[data-baseweb="input"],
+        div[data-testid="stTimeInput"] div[data-baseweb="base-input"],
+        div[data-testid="stTimeInput"] div[data-baseweb="select"] > div,
+        div[data-testid="stNumberInput"] div[data-baseweb="input"],
+        div[data-testid="stNumberInput"] div[data-baseweb="base-input"],
+        div[data-testid="stNumberInputContainer"],
+        div[data-testid="stSelectbox"] div[data-baseweb="select"] > div {
+            background-color: #FFFFFF !important;
+            background: #FFFFFF !important;
+            border-color: #CBD5E1 !important;
             color: #0F172A !important;
             border-radius: 8px !important;
+        }
+
+        div[data-baseweb="input"],
+        div[data-baseweb="select"] > div,
+        div[data-testid="stNumberInputContainer"] {
+            border: 1px solid #CBD5E1 !important;
         }
 
         div[data-baseweb="input"]:focus-within,
         div[data-baseweb="select"]:focus-within,
         div[data-testid="stNumberInputContainer"]:focus-within {
+            background-color: #FFFFFF !important;
             border-color: #2563EB !important;
             box-shadow: 0 0 0 3px rgba(37, 99, 235, 0.15) !important;
         }
 
-        input[type="text"], 
-        input[type="number"], 
+        /* Inputs internos, placeholders, ícones e textos selecionados */
+        input[type="text"],
+        input[type="number"],
         input[type="password"],
-        input {
-            background-color: transparent !important;
+        input[type="date"],
+        input[type="time"],
+        div[data-baseweb="input"] input,
+        div[data-baseweb="base-input"] input,
+        div[data-testid="stTextInput"] input,
+        div[data-testid="stNumberInput"] input,
+        div[data-testid="stDateInput"] input,
+        div[data-testid="stTimeInput"] input,
+        div[data-baseweb="select"] span,
+        div[data-baseweb="select"] div {
+            background-color: #FFFFFF !important;
+            background: transparent !important;
             color: #0F172A !important;
             -webkit-text-fill-color: #0F172A !important;
+            caret-color: #0F172A !important;
             border: none !important;
             font-size: 0.94rem !important;
             font-weight: 500 !important;
         }
 
+        input::placeholder {
+            color: #94A3B8 !important;
+            -webkit-text-fill-color: #94A3B8 !important;
+            opacity: 1 !important;
+        }
+
+        /* Botões + e - do NumberInput e botão de exibir senha */
+        div[data-testid="stNumberInput"] button,
+        div[data-testid="stTextInput"] button,
+        div[data-baseweb="input"] button {
+            background-color: #FFFFFF !important;
+            color: #334155 !important;
+            border: none !important;
+        }
+
+        div[data-testid="stNumberInput"] button:hover,
+        div[data-testid="stTextInput"] button:hover {
+            background-color: #F1F5F9 !important;
+        }
+
+        div[data-baseweb="select"] svg,
+        div[data-baseweb="input"] svg {
+            fill: #475569 !important;
+            color: #475569 !important;
+        }
+
+        /* Dropdowns (Selectbox, TimeInput e Calendário DateInput) em branco */
+        div[data-baseweb="popover"],
+        div[data-baseweb="popover"] > div,
+        ul[data-baseweb="menu"],
+        ul[data-baseweb="menu"] li,
+        div[data-baseweb="calendar"],
+        div[data-baseweb="calendar"] * {
+            background-color: #FFFFFF !important;
+            color: #0F172A !important;
+        }
+
+        ul[data-baseweb="menu"] li:hover,
+        ul[data-baseweb="menu"] li[aria-selected="true"] {
+            background-color: #EFF6FF !important;
+            color: #1D4ED8 !important;
+        }
+
+        /* Autocomplete do navegador em branco */
+        input:-webkit-autofill,
+        input:-webkit-autofill:hover,
+        input:-webkit-autofill:focus,
+        input:-webkit-autofill:active {
+            -webkit-box-shadow: 0 0 0 30px #FFFFFF inset !important;
+            -webkit-text-fill-color: #0F172A !important;
+            transition: background-color 5000s ease-in-out 0s;
+        }
+
+        /* Botões principais de envio */
         div[data-testid="stFormSubmitButton"] > button,
         div.stButton > button[kind="primary"] {
             background-color: #110426 !important;
@@ -305,12 +390,34 @@ st.markdown("""
             margin-top: 14px !important;
         }
 
+        div[data-testid="stFormSubmitButton"] > button p,
+        div[data-testid="stFormSubmitButton"] > button span,
+        div.stButton > button[kind="primary"] p,
+        div.stButton > button[kind="primary"] span {
+            color: #FFFFFF !important;
+            -webkit-text-fill-color: #FFFFFF !important;
+        }
+
         div[data-testid="stFormSubmitButton"] > button:hover,
         div.stButton > button[kind="primary"]:hover {
             filter: brightness(1.18) !important;
             transform: translateY(-1px) !important;
             box-shadow: 0 6px 20px rgba(168, 85, 247, 0.5) !important;
             border-color: rgba(168, 85, 247, 0.75) !important;
+        }
+
+        /* Botões secundários do menu */
+        div[data-testid="stExpanderDetails"] div.stButton > button {
+            background-color: #FFFFFF !important;
+            color: #0F172A !important;
+            -webkit-text-fill-color: #0F172A !important;
+            border: 1px solid #CBD5E1 !important;
+            border-radius: 10px !important;
+        }
+
+        div[data-testid="stExpanderDetails"] div.stButton > button:hover {
+            background-color: #F8FAFC !important;
+            border-color: #94A3B8 !important;
         }
     </style>
 """, unsafe_allow_html=True)
