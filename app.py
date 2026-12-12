@@ -120,7 +120,7 @@ def serializar_linha(row: Dict[str, Any]) -> Dict[str, Any]:
             item[k] = str(val)[:10]
         elif k in ("hora_inicial", "hora_final"):
             item[k] = str(val)[:5]
-        elif k in ("km_inicial", "km_final", "km_percorrido", "litros", "valor"):
+        elif k in ("km_inicial", "km_final", "km_percorrido", "litros", "valor", "km"):
             item[k] = float(val)
     return item
 
@@ -135,6 +135,21 @@ def carregar_usuarios_frota(cur) -> list:
             return [dict(u) for u in (cur.fetchall() or [])]
         except Exception:
             return []
+
+
+def carregar_postos_abastecimento(cur) -> list:
+    try:
+        cur.execute("""
+            SELECT id,
+                   COALESCE(nome, '') AS nome,
+                   COALESCE(cidade, '') AS cidade,
+                   COALESCE(observacao, '') AS observacao
+            FROM postos_abastecimento
+            ORDER BY nome ASC
+        """)
+        return [dict(p) for p in (cur.fetchall() or [])]
+    except Exception:
+        return []
 
 
 def carregar_combustivel_frota(cur) -> list:
@@ -159,12 +174,36 @@ def carregar_combustivel_frota(cur) -> list:
         return []
 
 
+def carregar_manutencoes_frota(cur) -> list:
+    try:
+        cur.execute("""
+            SELECT id,
+                   data,
+                   COALESCE(placa, '') AS placa,
+                   COALESCE(veiculo, '') AS veiculo,
+                   COALESCE(filial, '') AS filial,
+                   COALESCE(tipo, '') AS tipo,
+                   COALESCE(oficina, '') AS oficina,
+                   COALESCE(descricao_servico, '') AS descricao_servico,
+                   COALESCE(km, 0) AS km,
+                   COALESCE(valor, 0) AS valor,
+                   COALESCE(observacao, '') AS observacao
+            FROM manutencao_veiculos
+            ORDER BY data DESC, id DESC
+        """)
+        return [serializar_linha(r) for r in (cur.fetchall() or [])]
+    except Exception:
+        return []
+
+
 def carregar_dados_iniciais_banco() -> Dict[str, Any]:
     usuarios = []
     viagens = []
     frota = []
     locais_pernoite = []
     combustivel = []
+    postos = []
+    manutencoes = []
 
     with get_db_connection(autocommit=True) as conn:
         with conn.cursor() as cur:
@@ -213,15 +252,21 @@ def carregar_dados_iniciais_banco() -> Dict[str, Any]:
             """)
             viagens = [serializar_linha(r) for r in (cur.fetchall() or [])]
 
-            # 4. Controle de Combustível (tabela controle_combustivel)
+            # 4. Controle de Combustível e Postos
             combustivel = carregar_combustivel_frota(cur)
+            postos = carregar_postos_abastecimento(cur)
+
+            # 5. Manutenção de Veículos
+            manutencoes = carregar_manutencoes_frota(cur)
 
     return {
         "usuarios": usuarios,
         "frota": frota,
         "locais_pernoite": locais_pernoite,
         "viagens": viagens,
-        "combustivel": combustivel
+        "combustivel": combustivel,
+        "postos": postos,
+        "manutencoes": manutencoes
     }
 
 
@@ -233,6 +278,8 @@ def executar_sync_tempo_real() -> Dict[str, Any]:
             "viagens": dados["viagens"],
             "frota": dados["frota"],
             "combustivel": dados["combustivel"],
+            "postos": dados["postos"],
+            "manutencoes": dados["manutencoes"],
             "usuarios": dados["usuarios"],
             "locais_pernoite": dados["locais_pernoite"]
         }
@@ -318,7 +365,41 @@ def processar_acao_banco(payload: Dict[str, Any]) -> Dict[str, Any]:
                 return {"status": "success", "message": "Viagem atualizada com sucesso."}
 
             # =========================================================================
-            # 2. CONTROLE DE COMBUSTÍVEL (INSERIR, EDITAR, EXCLUIR)
+            # 2. POSTOS DE ABASTECIMENTO (INSERIR, EXCLUIR)
+            # =========================================================================
+            elif acao == "inserir_posto":
+                nome_posto = str(payload.get("nome") or "").strip()
+                cidade_posto = str(payload.get("cidade") or "").strip()
+                obs_posto = str(payload.get("observacao") or "").strip()
+                if not nome_posto:
+                    raise ValueError("O nome do posto é obrigatório.")
+
+                cur.execute("""
+                    INSERT INTO postos_abastecimento (nome, cidade, observacao)
+                    VALUES (%s, %s, %s)
+                    RETURNING id
+                """, (nome_posto, cidade_posto, obs_posto))
+                row_id = cur.fetchone()
+                novo_id = row_id["id"] if row_id else None
+                conn.commit()
+                postos_atualizados = carregar_postos_abastecimento(cur)
+                return {
+                    "status": "success",
+                    "id": novo_id,
+                    "postos": postos_atualizados,
+                    "message": "Posto cadastrado com sucesso."
+                }
+
+            elif acao == "excluir_posto":
+                posto_id = payload.get("id")
+                if not posto_id:
+                    raise ValueError("ID do posto ausente para exclusão.")
+                cur.execute("DELETE FROM postos_abastecimento WHERE id = %s", (int(posto_id),))
+                conn.commit()
+                return {"status": "success", "message": "Posto excluído com sucesso."}
+
+            # =========================================================================
+            # 3. CONTROLE DE COMBUSTÍVEL (INSERIR, EDITAR, EXCLUIR)
             # =========================================================================
             elif acao in ["inserir_combustivel", "editar_combustivel"]:
                 data_comb = payload.get("data") or None
@@ -383,7 +464,72 @@ def processar_acao_banco(payload: Dict[str, Any]) -> Dict[str, Any]:
                 return {"status": "success", "message": "Abastecimento excluído com sucesso."}
 
             # =========================================================================
-            # 3. USUÁRIOS EM usuario_frota (INSERIR, EDITAR, EXCLUIR)
+            # 4. MANUTENÇÃO DE VEÍCULOS (INSERIR, EDITAR, EXCLUIR)
+            # =========================================================================
+            elif acao in ["inserir_manutencao", "editar_manutencao"]:
+                data_manut = payload.get("data") or None
+                placa = str(payload.get("placa") or "").strip().upper()
+                veiculo = str(payload.get("veiculo") or "").strip()
+                filial = str(payload.get("filial") or "").strip()
+                tipo = str(payload.get("tipo") or "").strip()
+                oficina = str(payload.get("oficina") or "").strip()
+                descricao_servico = str(payload.get("descricao_servico") or "").strip()
+                km = float(payload.get("km") or 0)
+                valor = float(payload.get("valor") or 0)
+                observacao = str(payload.get("observacao") or "").strip()
+
+                if not data_manut or not placa or not veiculo or not oficina or not descricao_servico:
+                    raise ValueError("Data, placa, veículo, oficina e descrição do serviço são obrigatórios.")
+
+                novo_id = None
+                if acao == "inserir_manutencao":
+                    cur.execute("""
+                        INSERT INTO manutencao_veiculos
+                            (data, placa, veiculo, filial, tipo, oficina, descricao_servico, km, valor, observacao)
+                        VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s)
+                        RETURNING id
+                    """, (data_manut, placa, veiculo, filial, tipo, oficina, descricao_servico, km, valor, observacao))
+                    row_id = cur.fetchone()
+                    novo_id = row_id["id"] if row_id else None
+                else:
+                    manut_id = payload.get("id")
+                    if not manut_id:
+                        raise ValueError("ID da manutenção ausente para edição.")
+                    cur.execute("""
+                        UPDATE manutencao_veiculos
+                        SET data = %s,
+                            placa = %s,
+                            veiculo = %s,
+                            filial = %s,
+                            tipo = %s,
+                            oficina = %s,
+                            descricao_servico = %s,
+                            km = %s,
+                            valor = %s,
+                            observacao = %s
+                        WHERE id = %s
+                    """, (data_manut, placa, veiculo, filial, tipo, oficina, descricao_servico, km, valor, observacao, int(manut_id)))
+                    novo_id = int(manut_id)
+
+                conn.commit()
+                lista_manut_atualizada = carregar_manutencoes_frota(cur)
+                return {
+                    "status": "success",
+                    "id": novo_id,
+                    "manutencoes": lista_manut_atualizada,
+                    "message": "Manutenção salva com sucesso em manutencao_veiculos."
+                }
+
+            elif acao == "excluir_manutencao":
+                manut_id = payload.get("id")
+                if not manut_id:
+                    raise ValueError("ID da manutenção ausente para exclusão.")
+                cur.execute("DELETE FROM manutencao_veiculos WHERE id = %s", (int(manut_id),))
+                conn.commit()
+                return {"status": "success", "message": "Manutenção excluída com sucesso."}
+
+            # =========================================================================
+            # 5. USUÁRIOS EM usuario_frota (INSERIR, EDITAR, EXCLUIR)
             # =========================================================================
             elif acao in ["inserir_usuario", "editar_usuario"]:
                 nome_usr = str(payload.get("nome") or payload.get("Nome") or "").strip()
