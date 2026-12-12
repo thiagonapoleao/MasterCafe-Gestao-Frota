@@ -1,102 +1,326 @@
-import os
-import json
-import base64
-import traceback
-from typing import Dict, Any
-from pathlib import Path
 import streamlit as st
-import streamlit.components.v1 as components
+import pandas as pd
+from datetime import datetime, timezone, timedelta
+from pathlib import Path
+try:
+    from zoneinfo import ZoneInfo
+    FUSO_BRASIL = ZoneInfo("America/Sao_Paulo")
+except Exception:
+    FUSO_BRASIL = timezone(timedelta(hours=-3))
+
+import os
+import re
+import unicodedata
+import time
 import psycopg
 from psycopg.rows import dict_row
-import tempfile
+from PIL import Image
 
 
-# =========================================================================
-# CONFIGURAÇÃO DA PÁGINA STREAMLIT (TELA CHEIA SEM BORDAS)
-# =========================================================================
+def obter_agora_brasil():
+    """Retorna datetime oficial de Brasília."""
+    return datetime.now(FUSO_BRASIL)
+
+
+# -------------------------------------------------------------
+# 1. CONFIGURAÇÃO DA PÁGINA E CSS
+# -------------------------------------------------------------
 st.set_page_config(
-    page_title="Gestão de Frotas",
-    page_icon="🚚",
-    layout="wide",
+    page_title="Gestão de Frota",
+    page_icon="🚗",
+    layout="centered",
     initial_sidebar_state="collapsed"
 )
 
 st.markdown("""
     <style>
-        #MainMenu, header, footer, [data-testid="stToolbar"], [data-testid="stDecoration"] {
+        div[data-testid="stMarkdownContainer"]:empty,
+        div[data-testid="stMarkdownContainer"]:has(> style:only-child) {
             display: none !important;
+            height: 0px !important;
+            margin: 0px !important;
+            padding: 0px !important;
         }
-        .block-container {
-            padding: 0 !important;
-            max-width: 100% !important;
-            margin: 0 !important;
+
+        div[data-testid="element-container"]:has(> div[data-testid="stMarkdownContainer"]:empty),
+        div[data-testid="element-container"]:has(> div[data-testid="stMarkdownContainer"] > style:only-child) {
+            display: none !important;
+            height: 0px !important;
+            margin: 0px !important;
+            padding: 0px !important;
         }
-        iframe:not([height="0"]) {
-            border: none !important;
+
+        section[data-testid="stSidebar"],
+        [data-testid="stSidebar"],
+        header[data-testid="stHeader"],
+        [data-testid="stHeader"],
+        div[data-testid="stSidebarCollapsedControl"],
+        [data-testid="stSidebarCollapsedControl"],
+        button[data-testid="baseButton-headerNoPadding"] {
+            display: none !important;
+            visibility: hidden !important;
+            height: 0px !important;
+            width: 0px !important;
+            opacity: 0 !important;
+            pointer-events: none !important;
+        }
+
+        #MainMenu, footer, .stDeployButton, [data-testid="stToolbarActions"],
+        [data-testid="manage-app-button"], div[data-testid="stDecoration"] {
+            display: none !important;
+            visibility: hidden !important;
+        }
+
+        :root, html, body, .stApp, [data-testid="stAppViewContainer"] {
+            background-color: #110426 !important;
+            background-image: 
+                radial-gradient(at 93.6% 5.6%, hsla(267.8, 100%, 14%, 1) 0%, hsla(267.8, 100%, 14%, 0) 100%), 
+                radial-gradient(at 49.6% 50.1%, hsla(264.1, 100%, 20%, 1) 0%, hsla(264.1, 100%, 20%, 0) 100%), 
+                radial-gradient(at 37.0% 89.3%, hsla(240.8, 100%, 29%, 1) 0%, hsla(240.8, 100%, 29%, 0) 100%) !important;
+            background-attachment: fixed !important;
+            background-size: cover !important;
+        }
+
+        .block-container,
+        div[data-testid="stAppViewContainer"] > .main > .block-container,
+        div[data-testid="stAppViewBlockContainer"] {
+            background-color: #FFFFFF !important;
+            border-radius: 20px !important;
+            padding-top: 14px !important;
+            padding-left: 28px !important;
+            padding-right: 28px !important;
+            padding-bottom: 34px !important;
+            margin-top: 1.2rem !important;
+            margin-bottom: 2.5rem !important;
+            max-width: 680px !important;
+            box-shadow: 0 20px 45px rgba(0, 0, 0, 0.32) !important;
+            border: 1px solid rgba(255, 255, 255, 0.15) !important;
+        }
+
+        div[data-testid="stExpander"] {
+            border: 1px solid rgba(147, 51, 234, 0.4) !important;
+            border-radius: 12px !important;
+            background-color: #110426 !important;
+            background-image: 
+                radial-gradient(at 93% 5%, hsla(267.8, 100%, 18%, 1) 0%, transparent 100%),
+                radial-gradient(at 49% 50%, hsla(264.1, 100%, 25%, 1) 0%, transparent 100%),
+                radial-gradient(at 37% 89%, hsla(240.8, 100%, 32%, 1) 0%, transparent 100%) !important;
+            margin-top: 0px !important;
+            margin-bottom: 12px !important;
+            box-shadow: 0 4px 14px rgba(17, 4, 38, 0.25) !important;
             width: 100% !important;
-            min-height: 100vh !important;
-            display: block !important;
+            box-sizing: border-box !important;
         }
-        iframe[height="0"] {
+
+        div[data-testid="stExpander"] summary::-webkit-details-marker,
+        div[data-testid="stExpander"] summary::marker {
             display: none !important;
-            height: 0 !important;
-            min-height: 0 !important;
+        }
+
+        div[data-testid="stExpander"] summary svg,
+        div[data-testid="stExpander"] [data-testid="stExpanderToggleIcon"],
+        div[data-testid="stExpander"] summary > span:first-child:has(svg),
+        div[data-testid="stExpander"] summary > div:first-child:has(svg) {
+            display: none !important;
+            visibility: hidden !important;
+            width: 0px !important;
+            height: 0px !important;
+        }
+
+        div[data-testid="stExpander"] summary {
+            padding: 10px 18px !important;
+            font-size: 0.95rem !important;
+            font-weight: 700 !important;
+            color: #FFFFFF !important;
+            -webkit-text-fill-color: #FFFFFF !important;
+            letter-spacing: 0.02em !important;
+            list-style: none !important;
+            display: flex !important;
+            align-items: center !important;
+            justify-content: center !important;
+            text-align: center !important;
+            width: 100% !important;
+            box-sizing: border-box !important;
+            user-select: none !important;
+            cursor: pointer !important;
+            border-radius: 11px !important;
+            transition: all 0.2s ease-in-out !important;
+        }
+
+        div[data-testid="stExpander"] summary:hover {
+            filter: brightness(1.15) !important;
+            box-shadow: 0 0 16px rgba(168, 85, 247, 0.45) !important;
+        }
+
+        div[data-testid="stExpander"] div[data-testid="stExpanderDetails"] {
+            width: 100% !important;
+            box-sizing: border-box !important;
+            padding: 16px 18px !important;
+            background-color: #FFFFFF !important;
+            border-radius: 0 0 12px 12px !important;
+            border-top: 1px solid #E2E8F0 !important;
+        }
+
+        .logo-wrapper {
+            margin-top: 0px !important;
+            padding-top: 0px !important;
+            margin-bottom: 4px !important;
+        }
+
+        h1, h2, h3, h4, h5, h6, p, span, label {
+            color: #0F172A !important;
+        }
+
+        .stWidgetLabel p, label p {
+            color: #334155 !important;
+            font-weight: 600 !important;
+            font-size: 0.90rem !important;
+            margin-bottom: 4px !important;
+        }
+
+        .corporate-header {
+            background: transparent !important;
+            padding: 0 0 12px 0 !important;
+            text-align: center !important;
+            border-bottom: 1px solid #E2E8F0 !important;
+            margin-bottom: 1.3rem !important;
+        }
+        .corporate-title {
+            font-size: 1.45rem !important;
+            font-weight: 700 !important;
+            color: #0F172A !important;
+            margin: 4px 0 2px 0 !important;
+            letter-spacing: -0.025em !important;
+        }
+        .corporate-subtitle {
+            font-size: 1.15rem !important;
+            color: #475569 !important;
+            margin: 0 !important;
+            font-weight: 600 !important;
+            letter-spacing: -0.015em !important;
+        }
+
+        .section-subheading {
+            font-size: 1.05rem !important;
+            font-weight: 600 !important;
+            color: #1E293B !important;
+            margin-bottom: 1rem !important;
+            margin-top: 0.4rem !important;
+            letter-spacing: -0.01em !important;
+        }
+
+        [data-testid="stForm"] {
+            background-color: transparent !important;
+            border: none !important;
+            box-shadow: none !important;
+            padding: 0px !important;
+        }
+
+        .card-vehicle-info {
+            background-color: #F8FAFC !important;
+            border: 1px solid #E2E8F0 !important;
+            border-left: 4px solid #2563EB !important;
+            padding: 14px 16px !important;
+            border-radius: 10px !important;
+            margin: 14px 0 !important;
+            color: #334155 !important;
+            line-height: 1.6 !important;
+            font-size: 0.92rem !important;
+        }
+
+        .card-active-trip {
+            background-color: #EFF6FF !important;
+            border: 1px solid #BFDBFE !important;
+            padding: 16px !important;
+            border-radius: 12px !important;
+            margin-bottom: 1.3rem !important;
+            color: #1E3A8A !important;
+            line-height: 1.65 !important;
+            font-size: 0.93rem !important;
+        }
+        .card-active-trip b {
+            color: #1E3A8A !important;
+        }
+
+        div[data-baseweb="input"],
+        div[data-baseweb="base-input"],
+        div[data-baseweb="select"],
+        div[data-baseweb="select"] > div,
+        div[data-testid="stTextInput"] > div,
+        div[data-testid="stDateInput"] > div,
+        div[data-testid="stTimeInput"] > div,
+        div[data-testid="stNumberInput"] > div,
+        div[data-testid="stNumberInputContainer"] {
+            background-color: #F8FAFC !important;
+            border: 1px solid #CBD5E1 !important;
+            color: #0F172A !important;
+            border-radius: 8px !important;
+        }
+
+        div[data-baseweb="input"]:focus-within,
+        div[data-baseweb="select"]:focus-within,
+        div[data-testid="stNumberInputContainer"]:focus-within {
+            border-color: #2563EB !important;
+            box-shadow: 0 0 0 3px rgba(37, 99, 235, 0.15) !important;
+        }
+
+        input[type="text"], 
+        input[type="number"], 
+        input[type="password"],
+        input {
+            background-color: transparent !important;
+            color: #0F172A !important;
+            -webkit-text-fill-color: #0F172A !important;
+            border: none !important;
+            font-size: 0.94rem !important;
+            font-weight: 500 !important;
+        }
+
+        div[data-testid="stFormSubmitButton"] > button,
+        div.stButton > button[kind="primary"] {
+            background-color: #110426 !important;
+            background-image: 
+                radial-gradient(at 93% 5%, hsla(267.8, 100%, 18%, 1) 0%, transparent 100%),
+                radial-gradient(at 49% 50%, hsla(264.1, 100%, 25%, 1) 0%, transparent 100%),
+                radial-gradient(at 37% 89%, hsla(240.8, 100%, 32%, 1) 0%, transparent 100%) !important;
+            background-size: cover !important;
+            color: #FFFFFF !important;
+            -webkit-text-fill-color: #FFFFFF !important;
+            border: 1px solid rgba(147, 51, 234, 0.45) !important;
+            border-radius: 12px !important;
+            height: 50px !important;
+            min-height: 50px !important;
+            font-size: 1rem !important;
+            font-weight: 700 !important;
+            letter-spacing: 0.02em !important;
+            box-shadow: 0 4px 16px rgba(17, 4, 38, 0.35) !important;
+            cursor: pointer !important;
+            transition: all 0.2s ease-in-out !important;
+            width: 100% !important;
+            display: flex !important;
+            align-items: center !important;
+            justify-content: center !important;
+            text-align: center !important;
+            box-sizing: border-box !important;
+            margin-top: 14px !important;
+        }
+
+        div[data-testid="stFormSubmitButton"] > button:hover,
+        div.stButton > button[kind="primary"]:hover {
+            filter: brightness(1.18) !important;
+            transform: translateY(-1px) !important;
+            box-shadow: 0 6px 20px rgba(168, 85, 247, 0.5) !important;
+            border-color: rgba(168, 85, 247, 0.75) !important;
         }
     </style>
 """, unsafe_allow_html=True)
 
+# -------------------------------------------------------------
+# 2. CONFIGURAÇÃO DO BANCO DE DADOS SUPABASE (MESMO DO dashbord_frota)
+# -------------------------------------------------------------
 BASE_DIR = Path(__file__).resolve().parent
 
 DATABASE_URL = "postgresql://postgres.asptoykwjnpxwvnixslw:napoleao140205@aws-1-us-east-1.pooler.supabase.com:6543/postgres"
-
-# 1. Localiza o index.html em frontend/, templates/ ou na raiz
-ARQUIVO_HTML_ORIGEM = None
-for caminho_teste in [
-    BASE_DIR / "frontend" / "index.html",
-    BASE_DIR / "templates" / "index.html",
-    BASE_DIR / "index.html",
-]:
-    if caminho_teste.is_file():
-        ARQUIVO_HTML_ORIGEM = caminho_teste
-        break
-
-if ARQUIVO_HTML_ORIGEM is None:
-    st.error("Erro crítico: index.html não encontrado no repositório.")
-    st.stop()
-
-
-# 2. Carrega o logotipo em Base64 de static/img/Logotipo.png
-def obter_logo_base64() -> str:
-    caminhos_possiveis = [
-        BASE_DIR / "static" / "img" / "Logotipo.png",
-        Path.cwd() / "static" / "img" / "Logotipo.png",
-        BASE_DIR / "static" / "img" / "logotipo.png",
-        BASE_DIR / "Logotipo.png",
-    ]
-    for caminho in caminhos_possiveis:
-        if caminho.is_file():
-            with open(caminho, "rb") as f:
-                b64 = base64.b64encode(f.read()).decode("utf-8")
-                return f"data:image/png;base64,{b64}"
-    return ""
-
-
-LOGO_DATA_URI = obter_logo_base64()
-
-# 3. Cria pasta isolada com o index.html e injeta o logotipo diretamente nas tags <img>
-BUILD_COMPONENT_DIR = Path(tempfile.gettempdir()) / "mastercafe_gestao_frotas_component"
-BUILD_COMPONENT_DIR.mkdir(parents=True, exist_ok=True)
-DESTINO_HTML = BUILD_COMPONENT_DIR / "index.html"
-
-html_conteudo = ARQUIVO_HTML_ORIGEM.read_text(encoding="utf-8")
-if LOGO_DATA_URI:
-    html_conteudo = html_conteudo.replace('id="loginLogoImg"', f'id="loginLogoImg" src="{LOGO_DATA_URI}"')
-    html_conteudo = html_conteudo.replace('id="headerLogoImg"', f'id="headerLogoImg" src="{LOGO_DATA_URI}"')
-
-DESTINO_HTML.write_text(html_conteudo, encoding="utf-8")
-
-# 4. Declara o componente bidirecional
-frotas_component = components.declare_component("painel_gestao_frotas_app", path=str(BUILD_COMPONENT_DIR))
 
 
 def get_db_connection(autocommit: bool = False):
@@ -111,581 +335,753 @@ def get_db_connection(autocommit: bool = False):
     return conn
 
 
-def serializar_linha(row: Dict[str, Any]) -> Dict[str, Any]:
-    item = dict(row)
-    for k, val in item.items():
-        if val is None:
-            continue
-        if k in ("data_inicial", "data_final", "data"):
-            item[k] = str(val)[:10]
-        elif k in ("hora_inicial", "hora_final"):
-            item[k] = str(val)[:5]
-        elif k in ("km_inicial", "km_final", "km_percorrido", "litros", "valor", "km"):
-            item[k] = float(val)
-    return item
+# -------------------------------------------------------------
+# 3. SUPORTE A LOGOTIPO CORPORATIVO E IMAGEM DA FROTA
+# -------------------------------------------------------------
+def obter_caminho_logotipo():
+    caminhos_possiveis = [
+        BASE_DIR / "static" / "img" / "Logotipo.png",
+        Path.cwd() / "static" / "img" / "Logotipo.png",
+        BASE_DIR / "static" / "img" / "logotipo.png",
+        BASE_DIR / "Logotipo.png",
+        Path.cwd() / "Logotipo.png",
+    ]
+    for caminho in caminhos_possiveis:
+        if caminho.is_file():
+            return str(caminho)
+    return None
 
 
-def carregar_usuarios_frota(cur) -> list:
+def obter_caminho_imagem_frota():
+    caminhos_possiveis = [
+        BASE_DIR / "static" / "img" / "Frota.png",
+        Path.cwd() / "static" / "img" / "Frota.png",
+        BASE_DIR / "static" / "img" / "frota.png",
+        BASE_DIR / "Frota.png",
+        BASE_DIR / "frota.png",
+        Path.cwd() / "Frota.png",
+    ]
+    for caminho in caminhos_possiveis:
+        if caminho.is_file():
+            return str(caminho)
+    return None
+
+
+def renderizar_cabecalho(subtitulo="Portal de Acesso do Condutor"):
+    caminho_logo = obter_caminho_logotipo()
+    st.markdown('<div class="logo-wrapper">', unsafe_allow_html=True)
+    if caminho_logo:
+        try:
+            col_l1, col_logo, col_l2 = st.columns([1, 1.4, 1])
+            with col_logo:
+                st.image(Image.open(caminho_logo), use_container_width=True)
+        except Exception:
+            st.markdown('<div class="corporate-title" style="text-align: center;">🚗 Controle de Frotas</div>', unsafe_allow_html=True)
+    else:
+        st.markdown('<div class="corporate-title" style="text-align: center;">🚗 Controle de Frotas</div>', unsafe_allow_html=True)
+    st.markdown('</div>', unsafe_allow_html=True)
+
+    st.markdown(f'<div class="corporate-header"><p class="corporate-subtitle">{subtitulo}</p></div>', unsafe_allow_html=True)
+
+
+# -------------------------------------------------------------
+# 4. FUNÇÕES DE SUPORTE E LEITURA/GRAVAÇÃO NO SUPABASE
+# -------------------------------------------------------------
+def normalizar_texto(texto):
+    if texto is None:
+        return ""
+    if not isinstance(texto, str):
+        texto = str(texto)
+    texto = unicodedata.normalize('NFKD', texto).encode('ASCII', 'ignore').decode('ASCII')
+    return texto.strip().lower()
+
+
+def limpar_placa(placa_str):
+    return re.sub(r'[^A-Za-z0-9]', '', str(placa_str or '')).upper()
+
+
+def eh_vazio_ou_nan(val):
+    if val is None:
+        return True
+    s = str(val).strip().lower()
+    return s in ["", "nan", "none", "null", "-", "--"]
+
+
+def extrair_inteiro_km(valor):
+    """Higieniza qualquer formato para int puro."""
+    if valor is None:
+        return 0
+    s = str(valor).split(",")[0].split(".")[0].strip()
+    s = re.sub(r'[^0-9]', '', s)
+    return int(s) if s else 0
+
+
+def calcular_duracao(data_ini_str, hora_ini_str, data_fim_obj, hora_fim_obj):
+    """Calcula a duração total e retorna no formato HH:MM:SS."""
     try:
-        cur.execute("SELECT id, nome, usuario, senha, acesso FROM usuario_frota ORDER BY nome ASC")
-        return [dict(u) for u in (cur.fetchall() or [])]
+        dt_ini = datetime.strptime(f"{data_ini_str.strip()} {hora_ini_str.strip()}", "%d/%m/%Y %H:%M:%S")
     except Exception:
         try:
-            cur.execute("SELECT nome, usuario, senha, acesso FROM usuario_frota ORDER BY nome ASC")
-            return [dict(u) for u in (cur.fetchall() or [])]
+            dt_ini = datetime.strptime(f"{data_ini_str.strip()} {hora_ini_str.strip()}", "%d/%m/%Y %H:%M")
         except Exception:
-            return []
+            return ""
+
+    dt_fim = datetime.combine(data_fim_obj, hora_fim_obj)
+    if dt_fim < dt_ini:
+        return "00:00:00"
+
+    total_segundos = int((dt_fim - dt_ini).total_seconds())
+    horas = total_segundos // 3600
+    minutos = (total_segundos % 3600) // 60
+    segundos = total_segundos % 60
+    return f"{horas:02d}:{minutos:02d}:{segundos:02d}"
 
 
-def carregar_postos_abastecimento(cur) -> list:
+@st.cache_data(ttl=30)
+def carregar_usuarios():
+    """Busca os condutores e acessos na tabela usuario_frota do Supabase."""
     try:
-        cur.execute("""
-            SELECT id,
-                   COALESCE(nome, '') AS nome,
-                   COALESCE(cidade, '') AS cidade,
-                   COALESCE(observacao, '') AS observacao
-            FROM postos_abastecimento
-            ORDER BY nome ASC
-        """)
-        return [dict(p) for p in (cur.fetchall() or [])]
-    except Exception:
-        return []
-
-
-def carregar_combustivel_frota(cur) -> list:
-    try:
-        cur.execute("""
-            SELECT id,
-                   data,
-                   COALESCE(placa, '') AS placa,
-                   COALESCE(veiculo, '') AS veiculo,
-                   COALESCE(litros, 0) AS litros,
-                   COALESCE(valor, 0) AS valor,
-                   COALESCE(combustivel, '') AS combustivel,
-                   COALESCE(motorista, '') AS motorista,
-                   COALESCE(posto_de_abastecimento, '') AS posto_de_abastecimento,
-                   COALESCE(observacao, '') AS observacao,
-                   COALESCE(tipo, '') AS tipo
-            FROM controle_combustivel
-            ORDER BY data DESC, id DESC
-        """)
-        return [serializar_linha(r) for r in (cur.fetchall() or [])]
-    except Exception:
-        return []
-
-
-def carregar_manutencoes_frota(cur) -> list:
-    try:
-        cur.execute("""
-            SELECT id,
-                   data,
-                   COALESCE(placa, '') AS placa,
-                   COALESCE(veiculo, '') AS veiculo,
-                   COALESCE(filial, '') AS filial,
-                   COALESCE(tipo, '') AS tipo,
-                   COALESCE(oficina, '') AS oficina,
-                   COALESCE(descricao_servico, '') AS descricao_servico,
-                   COALESCE(km, 0) AS km,
-                   COALESCE(valor, 0) AS valor,
-                   COALESCE(observacao, '') AS observacao
-            FROM manutencao_veiculos
-            ORDER BY data DESC, id DESC
-        """)
-        return [serializar_linha(r) for r in (cur.fetchall() or [])]
-    except Exception:
-        return []
-
-
-def carregar_dados_iniciais_banco() -> Dict[str, Any]:
-    usuarios = []
-    viagens = []
-    frota = []
-    locais_pernoite = []
-    combustivel = []
-    postos = []
-    manutencoes = []
-
-    with get_db_connection(autocommit=True) as conn:
-        with conn.cursor() as cur:
-            # 1. Usuários (tabela usuario_frota)
-            usuarios = carregar_usuarios_frota(cur)
-
-            # 2. Veículos e Locais de Pernoite da tabela frota
-            try:
+        with get_db_connection(autocommit=True) as conn:
+            with conn.cursor() as cur:
                 cur.execute("""
-                    SELECT id,
-                           COALESCE(placa, '') AS placa,
-                           COALESCE(descricao, '') AS descricao,
-                           COALESCE(local_pernoite, '') AS local_pernoite,
-                           COALESCE(tipo, '') AS tipo
+                    SELECT COALESCE(usuario, '') AS usuario,
+                           COALESCE(senha, '') AS senha,
+                           COALESCE(nome, usuario, 'Condutor') AS nome,
+                           COALESCE(acesso, 'Geral') AS acesso_local
+                    FROM usuario_frota
+                    ORDER BY nome ASC
+                """)
+                rows = cur.fetchall() or []
+                if rows:
+                    df = pd.DataFrame([dict(r) for r in rows])
+                    df["usuario"] = df["usuario"].astype(str).str.strip().str.lower()
+                    df["senha"] = df["senha"].astype(str).str.strip()
+                    df["nome"] = df["nome"].astype(str).str.strip()
+                    df["acesso_local"] = df["acesso_local"].astype(str).str.strip()
+                    return df
+    except Exception as e:
+        st.error(f"Erro ao conectar na tabela usuario_frota: {e}")
+    return pd.DataFrame(columns=["usuario", "senha", "nome", "acesso_local"])
+
+
+@st.cache_data(ttl=20)
+def carregar_veiculos():
+    """Busca veículos e locais de pernoite na tabela frota do Supabase."""
+    try:
+        with get_db_connection(autocommit=True) as conn:
+            with conn.cursor() as cur:
+                cur.execute("""
+                    SELECT COALESCE(placa, '') AS placa,
+                           COALESCE(descricao, 'Não informado') AS veiculo,
+                           COALESCE(local_pernoite, 'Geral') AS local_pernoite
                     FROM frota
+                    WHERE placa IS NOT NULL AND TRIM(placa) <> ''
                     ORDER BY placa ASC
                 """)
-                frota = [dict(f) for f in (cur.fetchall() or [])]
-                locais_pernoite = sorted(list(set([
-                    str(f.get("local_pernoite") or "").strip()
-                    for f in frota
-                    if str(f.get("local_pernoite") or "").strip()
-                ])))
-            except Exception:
-                frota = []
-                locais_pernoite = []
-
-            # 3. Controle de Uso (tabela controle_uso)
-            cur.execute("""
-                SELECT id,
-                       data_inicial,
-                       hora_inicial,
-                       COALESCE(km_inicial, 0) AS km_inicial,
-                       data_final,
-                       hora_final,
-                       km_final,
-                       COALESCE(condutor, '') AS condutor,
-                       COALESCE(destino, '') AS destino,
-                       COALESCE(placa, '') AS placa,
-                       COALESCE(veiculo, '') AS veiculo,
-                       COALESCE(km_percorrido, 0) AS km_percorrido,
-                       COALESCE(tempo_de_uso, '') AS tempo_de_uso,
-                       COALESCE(registro_de_viagem, '') AS registro_de_viagem
-                FROM controle_uso
-                ORDER BY data_inicial DESC, id DESC
-            """)
-            viagens = [serializar_linha(r) for r in (cur.fetchall() or [])]
-
-            # 4. Controle de Combustível e Postos
-            combustivel = carregar_combustivel_frota(cur)
-            postos = carregar_postos_abastecimento(cur)
-
-            # 5. Manutenção de Veículos
-            manutencoes = carregar_manutencoes_frota(cur)
-
-    return {
-        "usuarios": usuarios,
-        "frota": frota,
-        "locais_pernoite": locais_pernoite,
-        "viagens": viagens,
-        "combustivel": combustivel,
-        "postos": postos,
-        "manutencoes": manutencoes
-    }
-
-
-def executar_sync_tempo_real() -> Dict[str, Any]:
-    try:
-        dados = carregar_dados_iniciais_banco()
-        return {
-            "status": "success",
-            "viagens": dados["viagens"],
-            "frota": dados["frota"],
-            "combustivel": dados["combustivel"],
-            "postos": dados["postos"],
-            "manutencoes": dados["manutencoes"],
-            "usuarios": dados["usuarios"],
-            "locais_pernoite": dados["locais_pernoite"]
-        }
+                rows = cur.fetchall() or []
+                if rows:
+                    df_veiculos = pd.DataFrame([dict(r) for r in rows])
+                    df_veiculos["placa"] = df_veiculos["placa"].astype(str).str.strip().str.upper()
+                    df_veiculos["veiculo"] = df_veiculos["veiculo"].astype(str).str.strip()
+                    df_veiculos["local_pernoite"] = df_veiculos["local_pernoite"].astype(str).str.strip()
+                    df_veiculos = df_veiculos[df_veiculos["placa"].str.len() >= 5].drop_duplicates(subset=["placa"])
+                    return df_veiculos
     except Exception as e:
-        return {"status": "error", "detail": str(e), "message": str(e)}
+        st.error(f"Erro ao carregar veículos da tabela frota: {e}")
+    return pd.DataFrame(columns=["placa", "veiculo", "local_pernoite"])
 
 
-def processar_acao_banco(payload: Dict[str, Any]) -> Dict[str, Any]:
-    payload = payload or {}
-    acao = (payload.get("acao") or payload.get("action") or "").lower().strip()
+def carregar_lancamentos_existentes():
+    """Busca registros da tabela controle_uso do Supabase."""
+    try:
+        with get_db_connection(autocommit=True) as conn:
+            with conn.cursor() as cur:
+                cur.execute("""
+                    SELECT id,
+                           data_inicial,
+                           hora_inicial,
+                           COALESCE(km_inicial, 0) AS km_inicial,
+                           data_final,
+                           hora_final,
+                           km_final,
+                           COALESCE(condutor, '') AS condutor,
+                           COALESCE(destino, '') AS destino,
+                           COALESCE(placa, '') AS placa,
+                           COALESCE(veiculo, '') AS veiculo,
+                           COALESCE(km_percorrido, 0) AS km_percorrido,
+                           COALESCE(tempo_de_uso, '') AS tempo_de_uso,
+                           COALESCE(registro_de_viagem, '') AS registro_de_viagem
+                    FROM controle_uso
+                    ORDER BY data_inicial DESC, id DESC
+                """)
+                rows = cur.fetchall() or []
+                if not rows:
+                    return pd.DataFrame()
 
+                registros = []
+                for r in rows:
+                    item = dict(r)
+                    if item.get("data_inicial") is not None:
+                        try:
+                            item["data_inicial_br"] = datetime.strptime(str(item["data_inicial"])[:10], "%Y-%m-%d").strftime("%d/%m/%Y")
+                        except Exception:
+                            item["data_inicial_br"] = str(item["data_inicial"])
+                    else:
+                        item["data_inicial_br"] = ""
+
+                    if item.get("data_final") is not None:
+                        try:
+                            item["data_final_br"] = datetime.strptime(str(item["data_final"])[:10], "%Y-%m-%d").strftime("%d/%m/%Y")
+                        except Exception:
+                            item["data_final_br"] = str(item["data_final"])
+                    else:
+                        item["data_final_br"] = ""
+
+                    item["hora_inicial_str"] = str(item["hora_inicial"])[:8] if item.get("hora_inicial") is not None else ""
+                    item["hora_final_str"] = str(item["hora_final"])[:8] if item.get("hora_final") is not None else ""
+                    registros.append(item)
+
+                return pd.DataFrame(registros)
+    except Exception as e:
+        st.error(f"Erro ao carregar registros da tabela controle_uso: {e}")
+        return pd.DataFrame()
+
+
+def verificar_lancamento_duplicado(df_lancamentos, rv_codigo, placa, condutor, data_ini_br, km_ini):
+    if df_lancamentos.empty:
+        return False, ""
+
+    placa_limpa_alvo = limpar_placa(placa)
+    condutor_norm_alvo = normalizar_texto(condutor)
+    data_ini_alvo = str(data_ini_br).strip()
+    km_ini_alvo = str(extrair_inteiro_km(km_ini))
+    rv_alvo = str(rv_codigo).replace("-", "").strip().upper()
+
+    for _, row in df_lancamentos.iterrows():
+        rv_row = str(row.get("registro_de_viagem") or "").replace("-", "").strip().upper()
+        placa_row = limpar_placa(row.get("placa"))
+        cond_row = normalizar_texto(row.get("condutor"))
+        data_row = str(row.get("data_inicial_br") or "").strip()
+        km_row = str(extrair_inteiro_km(row.get("km_inicial")))
+
+        if rv_row and rv_row == rv_alvo:
+            return True, f"O Registro de Viagem {rv_codigo} já existe."
+
+        if (placa_row == placa_limpa_alvo and
+            cond_row == condutor_norm_alvo and
+            data_row == data_ini_alvo and
+            km_row == km_ini_alvo):
+            return True, "Já existe uma viagem registrada com esta data e quilometragem."
+
+    return False, ""
+
+
+def gerar_proximo_rv(df_lancamentos, placa, ano_atual):
+    placa_limpa = limpar_placa(placa)
+    prefixo = f"RV-{placa_limpa}-{ano_atual}-"
+    maior_seq = 0
+
+    if not df_lancamentos.empty and "registro_de_viagem" in df_lancamentos.columns:
+        coluna_rv = df_lancamentos["registro_de_viagem"].dropna().astype(str)
+        for val in coluna_rv:
+            val = val.strip().upper()
+            if val.startswith(prefixo) or val.startswith(f"RV-{placa_limpa}_{ano_atual}-"):
+                partes = val.split("-")
+                if len(partes) == 4 and partes[3].isdigit():
+                    num = int(partes[3])
+                    if num > maior_seq:
+                        maior_seq = num
+                elif len(partes) == 3 and partes[2].isdigit():
+                    num = int(partes[2])
+                    if num > maior_seq:
+                        maior_seq = num
+
+    proximo_seq = maior_seq + 1
+    return f"{prefixo}{proximo_seq:04d}"
+
+
+def gravar_viagem_supabase(payload):
+    """Insere (iniciar) ou atualiza (finalizar) a viagem diretamente na tabela controle_uso."""
+    acao = str(payload.get("acao") or "").strip().lower()
     conn = None
     try:
         conn = get_db_connection(autocommit=False)
         with conn.cursor() as cur:
-
-            # =========================================================================
-            # 0. LOGIN NA TABELA usuario_frota
-            # =========================================================================
-            if acao == "login_usuario_frota":
-                login_in = str(payload.get("usuario") or "").strip().lower()
-                senha_in = str(payload.get("senha") or "").strip()
-
-                cur.execute("""
-                    SELECT id, nome, usuario, senha, acesso
-                    FROM usuario_frota
-                    WHERE LOWER(TRIM(usuario)) = %s AND TRIM(senha) = %s
-                    LIMIT 1
-                """, (login_in, senha_in))
-                user_row = cur.fetchone()
-                if not user_row:
-                    return {"status": "error", "message": "Usuário ou senha incorretos na tabela usuario_frota."}
-                return {"status": "success", "usuario": dict(user_row)}
-
-            # =========================================================================
-            # 1. EDITAR / FECHAR VIAGEM EM controle_uso
-            # =========================================================================
-            elif acao == "editar_viagem":
-                viagem_id = payload.get("id")
-                if not viagem_id:
-                    raise ValueError("ID da viagem ausente para atualização.")
-
+            if acao == "iniciar":
+                rv = str(payload.get("rv") or "").strip()
                 placa = str(payload.get("placa") or "").strip().upper()
                 veiculo = str(payload.get("veiculo") or "").strip()
-                registro_de_viagem = str(payload.get("registro_de_viagem") or "").strip()
                 condutor = str(payload.get("condutor") or "").strip()
                 destino = str(payload.get("destino") or "").strip()
-                data_inicial = payload.get("data_inicial") or None
-                hora_inicial = payload.get("hora_inicial") or None
-                km_inicial = float(payload.get("km_inicial") or 0)
-
-                data_final = payload.get("data_final") or None
-                hora_final = payload.get("hora_final") or None
-                km_final_raw = payload.get("km_final")
-                km_final = float(km_final_raw) if (km_final_raw is not None and str(km_final_raw).strip() != "") else None
-                km_percorrido = float(payload.get("km_percorrido") or 0)
-                tempo_de_uso = payload.get("tempo_de_uso") or None
+                data_ini_sql = payload.get("data_inicial_sql")
+                hora_ini_sql = payload.get("horario_inicial")
+                km_ini = float(payload.get("km_inicial") or 0)
 
                 cur.execute("""
-                    UPDATE controle_uso
-                    SET placa = %s,
-                        veiculo = %s,
-                        registro_de_viagem = %s,
-                        condutor = %s,
-                        destino = %s,
-                        data_inicial = %s,
-                        hora_inicial = %s,
-                        km_inicial = %s,
-                        data_final = %s,
-                        hora_final = %s,
-                        km_final = %s,
-                        km_percorrido = %s,
-                        tempo_de_uso = %s
-                    WHERE id = %s
+                    SELECT 1 FROM controle_uso
+                    WHERE UPPER(TRIM(registro_de_viagem)) = %s
+                    LIMIT 1
+                """, (rv.upper(),))
+                if cur.fetchone():
+                    conn.rollback()
+                    return False, f"O Registro de Viagem {rv} já está cadastrado no banco."
+
+                cur.execute("""
+                    INSERT INTO controle_uso (
+                        data_inicial,
+                        hora_inicial,
+                        km_inicial,
+                        condutor,
+                        destino,
+                        placa,
+                        veiculo,
+                        registro_de_viagem
+                    )
+                    VALUES (%s, %s, %s, %s, %s, %s, %s, %s)
                 """, (
-                    placa, veiculo, registro_de_viagem, condutor, destino,
-                    data_inicial, hora_inicial, km_inicial,
-                    data_final, hora_final, km_final, km_percorrido, tempo_de_uso,
-                    int(viagem_id)
+                    data_ini_sql,
+                    hora_ini_sql,
+                    km_ini,
+                    condutor,
+                    destino,
+                    placa,
+                    veiculo,
+                    rv
                 ))
-
                 conn.commit()
-                return {"status": "success", "message": "Viagem atualizada com sucesso."}
+                return True, f"Viagem {rv} registrada com sucesso!"
 
-            # =========================================================================
-            # 2. POSTOS DE ABASTECIMENTO (INSERIR, EXCLUIR)
-            # =========================================================================
-            elif acao == "inserir_posto":
-                nome_posto = str(payload.get("nome") or "").strip()
-                cidade_posto = str(payload.get("cidade") or "").strip()
-                obs_posto = str(payload.get("observacao") or "").strip()
-                if not nome_posto:
-                    raise ValueError("O nome do posto é obrigatório.")
+            elif acao == "finalizar":
+                rv = str(payload.get("rv") or "").strip()
+                viagem_id = payload.get("id")
+                data_fim_sql = payload.get("data_final_sql")
+                hora_fim_sql = payload.get("horario_final")
+                km_fim = float(payload.get("km_final") or 0)
+                km_percorrido = float(payload.get("km_percorrido") or 0)
+                tempo_uso = str(payload.get("tempo_uso") or "").strip()
+                destino = str(payload.get("destino") or "").strip()
 
-                cur.execute("""
-                    INSERT INTO postos_abastecimento (nome, cidade, observacao)
-                    VALUES (%s, %s, %s)
-                    RETURNING id
-                """, (nome_posto, cidade_posto, obs_posto))
-                row_id = cur.fetchone()
-                novo_id = row_id["id"] if row_id else None
-                conn.commit()
-                postos_atualizados = carregar_postos_abastecimento(cur)
-                return {
-                    "status": "success",
-                    "id": novo_id,
-                    "postos": postos_atualizados,
-                    "message": "Posto cadastrado com sucesso."
-                }
-
-            elif acao == "excluir_posto":
-                posto_id = payload.get("id")
-                if not posto_id:
-                    raise ValueError("ID do posto ausente para exclusão.")
-                cur.execute("DELETE FROM postos_abastecimento WHERE id = %s", (int(posto_id),))
-                conn.commit()
-                return {"status": "success", "message": "Posto excluído com sucesso."}
-
-            # =========================================================================
-            # 3. CONTROLE DE COMBUSTÍVEL (INSERIR, EDITAR, EXCLUIR)
-            # =========================================================================
-            elif acao in ["inserir_combustivel", "editar_combustivel"]:
-                data_comb = payload.get("data") or None
-                placa = str(payload.get("placa") or "").strip().upper()
-                veiculo = str(payload.get("veiculo") or "").strip()
-                litros = float(payload.get("litros") or 0)
-                valor = float(payload.get("valor") or 0)
-                combustivel = str(payload.get("combustivel") or "").strip()
-                motorista = str(payload.get("motorista") or "").strip()
-                posto = str(payload.get("posto_de_abastecimento") or "").strip()
-                observacao = str(payload.get("observacao") or "").strip()
-                tipo = str(payload.get("tipo") or "").strip()
-
-                if not data_comb or not placa or not veiculo or litros <= 0 or valor <= 0 or not motorista:
-                    raise ValueError("Data, placa, veículo, litros, valor e motorista são obrigatórios.")
-
-                novo_id = None
-                if acao == "inserir_combustivel":
+                if viagem_id:
                     cur.execute("""
-                        INSERT INTO controle_combustivel
-                            (data, placa, veiculo, litros, valor, combustivel, motorista, posto_de_abastecimento, observacao, tipo)
-                        VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s)
-                        RETURNING id
-                    """, (data_comb, placa, veiculo, litros, valor, combustivel, motorista, posto, observacao, tipo))
-                    row_id = cur.fetchone()
-                    novo_id = row_id["id"] if row_id else None
-                else:
-                    comb_id = payload.get("id")
-                    if not comb_id:
-                        raise ValueError("ID do registro de combustível ausente para edição.")
-                    cur.execute("""
-                        UPDATE controle_combustivel
-                        SET data = %s,
-                            placa = %s,
-                            veiculo = %s,
-                            litros = %s,
-                            valor = %s,
-                            combustivel = %s,
-                            motorista = %s,
-                            posto_de_abastecimento = %s,
-                            observacao = %s,
-                            tipo = %s
+                        UPDATE controle_uso
+                        SET data_final = %s,
+                            hora_final = %s,
+                            km_final = %s,
+                            km_percorrido = %s,
+                            tempo_de_uso = %s,
+                            destino = %s
                         WHERE id = %s
-                    """, (data_comb, placa, veiculo, litros, valor, combustivel, motorista, posto, observacao, tipo, int(comb_id)))
-                    novo_id = int(comb_id)
-
-                conn.commit()
-                lista_atualizada = carregar_combustivel_frota(cur)
-                return {
-                    "status": "success",
-                    "id": novo_id,
-                    "combustivel": lista_atualizada,
-                    "message": "Abastecimento salvo com sucesso em controle_combustivel."
-                }
-
-            elif acao == "excluir_combustivel":
-                comb_id = payload.get("id")
-                if not comb_id:
-                    raise ValueError("ID do abastecimento ausente para exclusão.")
-                cur.execute("DELETE FROM controle_combustivel WHERE id = %s", (int(comb_id),))
-                conn.commit()
-                return {"status": "success", "message": "Abastecimento excluído com sucesso."}
-
-            # =========================================================================
-            # 4. MANUTENÇÃO DE VEÍCULOS (INSERIR, EDITAR, EXCLUIR)
-            # =========================================================================
-            elif acao in ["inserir_manutencao", "editar_manutencao"]:
-                data_manut = payload.get("data") or None
-                placa = str(payload.get("placa") or "").strip().upper()
-                veiculo = str(payload.get("veiculo") or "").strip()
-                filial = str(payload.get("filial") or "").strip()
-                tipo = str(payload.get("tipo") or "").strip()
-                oficina = str(payload.get("oficina") or "").strip()
-                descricao_servico = str(payload.get("descricao_servico") or "").strip()
-                km = float(payload.get("km") or 0)
-                valor = float(payload.get("valor") or 0)
-                observacao = str(payload.get("observacao") or "").strip()
-
-                if not data_manut or not placa or not veiculo or not oficina or not descricao_servico:
-                    raise ValueError("Data, placa, veículo, oficina e descrição do serviço são obrigatórios.")
-
-                novo_id = None
-                if acao == "inserir_manutencao":
-                    cur.execute("""
-                        INSERT INTO manutencao_veiculos
-                            (data, placa, veiculo, filial, tipo, oficina, descricao_servico, km, valor, observacao)
-                        VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s)
-                        RETURNING id
-                    """, (data_manut, placa, veiculo, filial, tipo, oficina, descricao_servico, km, valor, observacao))
-                    row_id = cur.fetchone()
-                    novo_id = row_id["id"] if row_id else None
+                    """, (
+                        data_fim_sql,
+                        hora_fim_sql,
+                        km_fim,
+                        km_percorrido,
+                        tempo_uso,
+                        destino,
+                        int(viagem_id)
+                    ))
                 else:
-                    manut_id = payload.get("id")
-                    if not manut_id:
-                        raise ValueError("ID da manutenção ausente para edição.")
                     cur.execute("""
-                        UPDATE manutencao_veiculos
-                        SET data = %s,
-                            placa = %s,
-                            veiculo = %s,
-                            filial = %s,
-                            tipo = %s,
-                            oficina = %s,
-                            descricao_servico = %s,
-                            km = %s,
-                            valor = %s,
-                            observacao = %s
-                        WHERE id = %s
-                    """, (data_manut, placa, veiculo, filial, tipo, oficina, descricao_servico, km, valor, observacao, int(manut_id)))
-                    novo_id = int(manut_id)
+                        UPDATE controle_uso
+                        SET data_final = %s,
+                            hora_final = %s,
+                            km_final = %s,
+                            km_percorrido = %s,
+                            tempo_de_uso = %s,
+                            destino = %s
+                        WHERE UPPER(TRIM(registro_de_viagem)) = %s
+                    """, (
+                        data_fim_sql,
+                        hora_fim_sql,
+                        km_fim,
+                        km_percorrido,
+                        tempo_uso,
+                        destino,
+                        rv.upper()
+                    ))
 
                 conn.commit()
-                lista_manut_atualizada = carregar_manutencoes_frota(cur)
-                return {
-                    "status": "success",
-                    "id": novo_id,
-                    "manutencoes": lista_manut_atualizada,
-                    "message": "Manutenção salva com sucesso em manutencao_veiculos."
-                }
+                return True, f"Viagem {rv} finalizada com sucesso!"
 
-            elif acao == "excluir_manutencao":
-                manut_id = payload.get("id")
-                if not manut_id:
-                    raise ValueError("ID da manutenção ausente para exclusão.")
-                cur.execute("DELETE FROM manutencao_veiculos WHERE id = %s", (int(manut_id),))
-                conn.commit()
-                return {"status": "success", "message": "Manutenção excluída com sucesso."}
-
-            # =========================================================================
-            # 5. USUÁRIOS EM usuario_frota (INSERIR, EDITAR, EXCLUIR)
-            # =========================================================================
-            elif acao in ["inserir_usuario", "editar_usuario"]:
-                nome_usr = str(payload.get("nome") or payload.get("Nome") or "").strip()
-                login_usr = str(payload.get("usuario") or payload.get("Usuario") or "").strip().lower()
-                senha_usr = str(payload.get("senha") or payload.get("Senha") or "").strip()
-                acesso_usr = str(payload.get("acesso") or payload.get("Acesso") or "").strip()
-
-                if not nome_usr or not login_usr or not senha_usr or not acesso_usr:
-                    raise ValueError("Nome, usuário, senha e nível de acesso são obrigatórios.")
-
-                preposicoes = {"de", "da", "do", "das", "dos", "e"}
-                partes_nome = nome_usr.split()
-                nome_formatado = " ".join(
-                    p.lower() if (i > 0 and p.lower() in preposicoes) else p.capitalize()
-                    for i, p in enumerate(partes_nome)
-                )
-
-                cur.execute("SELECT * FROM usuario_frota LIMIT 0")
-                cols_usr = [d[0].lower() for d in (cur.description or [])]
-                tem_id = "id" in cols_usr
-
-                if acao == "inserir_usuario":
-                    cur.execute("SELECT 1 FROM usuario_frota WHERE LOWER(TRIM(usuario)) = %s", (login_usr,))
-                    if cur.fetchone():
-                        raise ValueError(f"O usuário '{login_usr}' já está cadastrado.")
-                    cur.execute("""
-                        INSERT INTO usuario_frota (nome, usuario, senha, acesso)
-                        VALUES (%s, %s, %s, %s)
-                    """, (nome_formatado, login_usr, senha_usr, acesso_usr))
-                else:
-                    usr_id = payload.get("id")
-                    usuario_original = str(payload.get("usuarioOriginal") or login_usr).strip().lower()
-
-                    if tem_id and usr_id:
-                        cur.execute("""
-                            UPDATE usuario_frota
-                            SET nome = %s, usuario = %s, senha = %s, acesso = %s
-                            WHERE id = %s
-                        """, (nome_formatado, login_usr, senha_usr, acesso_usr, usr_id))
-                    else:
-                        cur.execute("""
-                            UPDATE usuario_frota
-                            SET nome = %s, usuario = %s, senha = %s, acesso = %s
-                            WHERE LOWER(TRIM(usuario)) = %s
-                        """, (nome_formatado, login_usr, senha_usr, acesso_usr, usuario_original))
-
-                conn.commit()
-                usuarios_atualizados = carregar_usuarios_frota(cur)
-                return {
-                    "status": "success",
-                    "usuarios": usuarios_atualizados,
-                    "message": f"Usuário '{login_usr}' salvo com sucesso em usuario_frota."
-                }
-
-            elif acao == "excluir_usuario":
-                usr_id = payload.get("id")
-                login_del = str(payload.get("usuario") or "").strip().lower()
-
-                cur.execute("SELECT * FROM usuario_frota LIMIT 0")
-                cols_usr = [d[0].lower() for d in (cur.description or [])]
-                tem_id = "id" in cols_usr
-
-                if tem_id and usr_id:
-                    cur.execute("DELETE FROM usuario_frota WHERE id = %s", (usr_id,))
-                elif login_del:
-                    cur.execute("DELETE FROM usuario_frota WHERE LOWER(TRIM(usuario)) = %s", (login_del,))
-                else:
-                    raise ValueError("Identificador do usuário ausente para exclusão.")
-
-                conn.commit()
-                return {"status": "success", "message": f"Usuário '{login_del}' excluído com sucesso de usuario_frota."}
-
+            return False, "Ação inválida."
     except Exception as e:
         if conn:
             try:
                 conn.rollback()
             except Exception:
                 pass
-        erro_formatado = traceback.format_exc()
-        print(f"ERRO SQL EM processar_acao_banco:\n{erro_formatado}")
-        return {"status": "error", "detail": str(e), "message": str(e)}
+        return False, f"Erro ao gravar no banco Supabase: {str(e)}"
     finally:
         if conn:
             conn.close()
 
-    return {"status": "ignored"}
 
+# -------------------------------------------------------------
+# 5. TELA DE LOGIN
+# -------------------------------------------------------------
+def tela_login(df_usuarios):
+    renderizar_cabecalho("Portal de Acesso do Condutor")
 
-def main():
-    if "frotas_state" not in st.session_state:
+    caminho_frota = obter_caminho_imagem_frota()
+    if caminho_frota:
         try:
-            st.session_state["frotas_state"] = {
-                "logo_base64_src": obter_logo_base64(),
-                "dados_frotas": carregar_dados_iniciais_banco(),
-                "last_request_id": None,
-                "api_response": None
-            }
+            img_frota = Image.open(caminho_frota)
+            col_esq, col_centro, col_dir = st.columns([1, 2.8, 1])
+            with col_centro:
+                st.image(img_frota, use_container_width=True)
         except Exception:
-            tb = traceback.format_exc()
-            st.error("Erro ao conectar no banco de dados PostgreSQL/Supabase:")
-            st.code(tb)
-            return
+            pass
 
-    state = st.session_state["frotas_state"]
-    dados_frotas = state["dados_frotas"]
-    dados_frotas_json_str = json.dumps(dados_frotas, default=str, ensure_ascii=False)
-    dados_frotas_b64 = base64.b64encode(dados_frotas_json_str.encode("utf-8")).decode("ascii")
-    total_viagens = len(dados_frotas.get("viagens", []))
+    with st.form("form_login"):
+        st.markdown('<div class="section-subheading">Identificação do Condutor</div>', unsafe_allow_html=True)
+        usuario_digitado = st.text_input("Usuário:", placeholder="Digite seu usuário").strip().lower()
+        senha_digitada = st.text_input("Senha:", type="password", placeholder="Digite sua senha").strip()
+        btn_login = st.form_submit_button("Entrar no Sistema", use_container_width=True)
 
-    supabase_url = st.secrets.get("SUPABASE_URL", os.getenv("SUPABASE_URL", "https://asptoykwjnpxwvnixslw.supabase.co"))
-    supabase_key = st.secrets.get("SUPABASE_ANON_KEY", os.getenv("SUPABASE_ANON_KEY", ""))
+        if btn_login:
+            if df_usuarios.empty:
+                st.error("Não foi possível carregar os condutores da tabela usuario_frota.")
+                return
 
-    evento_frontend = frotas_component(
-        logo_base64_src=state["logo_base64_src"],
-        dados_frotas_b64=dados_frotas_b64,
-        total_viagens_carregadas=total_viagens,
-        api_response=state["api_response"],
-        supabase_url=supabase_url,
-        supabase_key=supabase_key,
-        key="painel_gestao_frotas_principal"
-    )
+            usuario_valido = df_usuarios[
+                (df_usuarios["usuario"] == usuario_digitado) &
+                (df_usuarios["senha"].str.lower() == senha_digitada.lower())
+            ]
 
-    if isinstance(evento_frontend, dict):
-        req_id = evento_frontend.get("request_id")
-        endpoint = evento_frontend.get("endpoint")
+            if not usuario_valido.empty:
+                row_user = usuario_valido.iloc[0]
+                st.session_state["autenticado"] = True
+                st.session_state["usuario_logado"] = usuario_digitado
+                st.session_state["nome_condutor"] = row_user["nome"]
+                st.session_state["acesso_local"] = row_user.get("acesso_local", "Geral")
+                st.query_params["u"] = usuario_digitado
+                st.rerun()
+            else:
+                st.error("Usuário ou senha incorretos.")
 
-        if req_id and req_id != state["last_request_id"]:
-            state["last_request_id"] = req_id
-            payload = evento_frontend.get("payload") or {}
 
-            if endpoint == "/api/action":
-                res = processar_acao_banco(payload)
-                if res.get("status") == "success":
-                    try:
-                        state["dados_frotas"] = carregar_dados_iniciais_banco()
-                    except Exception:
-                        pass
-                state["api_response"] = {"request_id": req_id, "data": res}
+# -------------------------------------------------------------
+# 6. APLICATIVO PRINCIPAL
+# -------------------------------------------------------------
+def main():
+    df_usuarios = carregar_usuarios()
+
+    if not st.session_state.get("autenticado", False):
+        usuario_url = st.query_params.get("u", None)
+        if usuario_url and not df_usuarios.empty:
+            usuario_url = str(usuario_url).strip().lower()
+            usuario_valido = df_usuarios[df_usuarios["usuario"] == usuario_url]
+            if not usuario_valido.empty:
+                row_user = usuario_valido.iloc[0]
+                st.session_state["autenticado"] = True
+                st.session_state["usuario_logado"] = usuario_url
+                st.session_state["nome_condutor"] = row_user["nome"]
+                st.session_state["acesso_local"] = row_user.get("acesso_local", "Geral")
+
+    if not st.session_state.get("autenticado", False):
+        tela_login(df_usuarios)
+        return
+
+    usuario_atual = st.session_state.get("usuario_logado")
+    nome_condutor = st.session_state.get("nome_condutor", "Condutor")
+    acesso_local = st.session_state.get("acesso_local", "Geral")
+
+    df_lanc = carregar_lancamentos_existentes()
+
+    viagens_abertas_por_condutor = {}
+    veiculos_em_uso = {}
+
+    if not df_lanc.empty:
+        for _, row in df_lanc.iterrows():
+            data_fim = row.get("data_final")
+            km_fim = row.get("km_final")
+            cond_row = str(row.get("condutor") or "").strip()
+            placa_row = str(row.get("placa") or "").strip()
+            rv_row = str(row.get("registro_de_viagem") or "").strip()
+
+            km_fim_num = float(km_fim) if (km_fim is not None and not eh_vazio_ou_nan(km_fim)) else 0.0
+            viagem_aberta = eh_vazio_ou_nan(data_fim) or km_fim_num <= 0
+
+            if viagem_aberta:
+                info_aberta = {
+                    "id": row.get("id"),
+                    "rv": rv_row or f"ID-{row.get('id')}",
+                    "condutor": cond_row,
+                    "placa": placa_row,
+                    "veiculo": str(row.get("veiculo") or "").strip(),
+                    "data_inicial": str(row.get("data_inicial_br") or "").strip(),
+                    "horario_inicial": str(row.get("hora_inicial_str") or "").strip(),
+                    "km_inicial": str(extrair_inteiro_km(row.get("km_inicial"))),
+                    "destino": str(row.get("destino") or "").strip()
+                }
+
+                placa_k = limpar_placa(placa_row)
+                if placa_k:
+                    veiculos_em_uso[placa_k] = info_aberta
+
+                if cond_row:
+                    viagens_abertas_por_condutor[normalizar_texto(cond_row)] = info_aberta
+
+    condutor_chave = normalizar_texto(nome_condutor)
+    viagem_pendente_condutor = viagens_abertas_por_condutor.get(condutor_chave, None)
+
+    # ---------------------------------------------------------------------------------
+    # MENU DO CONDUTOR
+    # ---------------------------------------------------------------------------------
+    with st.expander("Menu do Condutor", expanded=False):
+        col_m1, col_m2 = st.columns([1.5, 1])
+        with col_m1:
+            st.write(f"👤 **Condutor:** {nome_condutor}")
+            st.caption(f"📍 **Base:** {acesso_local}")
+            if viagem_pendente_condutor:
+                st.warning(f"⚠️ Viagem em aberto no veículo: **{viagem_pendente_condutor['placa']}**")
+        with col_m2:
+            if st.button("🔄 Atualizar Dados", use_container_width=True, key="btn_menu_refresh"):
+                st.cache_data.clear()
+                st.session_state["ultima_transacao"] = None
+                st.rerun()
+            if st.button("🚪 Sair do Sistema", use_container_width=True, key="btn_menu_logout"):
+                st.session_state.clear()
+                st.query_params.clear()
                 st.rerun()
 
-            elif endpoint == "/api/sync":
-                res = executar_sync_tempo_real()
-                state["api_response"] = {"request_id": req_id, "data": res}
-                components.html(
-                    f"""
-                    <script>
-                      const respPayload = {json.dumps({"type": "frotas_sync_reply", "request_id": req_id, "data": res})};
-                      const frames = window.parent.document.querySelectorAll('iframe');
-                      frames.forEach(f => {{
-                        try {{ f.contentWindow.postMessage(respPayload, '*'); }} catch (e) {{}}
-                      }});
-                    </script>
-                    """,
-                    height=0,
-                    width=0,
+    renderizar_cabecalho("Registro e Controle de Saída de Veículos")
+    agora = obter_agora_brasil()
+    ano_atual = agora.strftime("%Y")
+
+    # =========================================================================
+    # CENÁRIO 1: VIAGEM ABERTA (FINALIZAR)
+    # =========================================================================
+    if viagem_pendente_condutor is not None:
+        dados_ativos = viagem_pendente_condutor
+        km_inicial_val = extrair_inteiro_km(dados_ativos.get("km_inicial"))
+
+        st.warning("⚠️ **Você possui uma viagem em andamento!** Finalize o retorno para liberar novos lançamentos.")
+        st.markdown(f"""
+            <div class="card-active-trip">
+                <b>🎫 Registro de Viagem:</b> {dados_ativos.get('rv')}<br>
+                <b>👤 Condutor:</b> {dados_ativos.get('condutor')}<br>
+                <b>🚙 Veículo:</b> {dados_ativos.get('veiculo')} (Placa: {dados_ativos.get('placa')})<br>
+                <b>📍 Destino:</b> {dados_ativos.get('destino')}<br>
+                <b>⏱️ Saída:</b> {dados_ativos.get('data_inicial')} às {dados_ativos.get('horario_inicial')}<br>
+                <b>🔢 Km Inicial:</b> {km_inicial_val} km
+            </div>
+        """, unsafe_allow_html=True)
+
+        st.markdown('<div class="section-subheading">Start Final (Retorno do Veículo)</div>', unsafe_allow_html=True)
+        with st.form("form_start_final"):
+            col_df, col_hf = st.columns(2)
+            with col_df:
+                data_fim = st.date_input("Data Final:", value=agora.date(), format="DD/MM/YYYY")
+            with col_hf:
+                hora_fim = st.time_input("Horário Final:", value=agora.time().replace(microsecond=0))
+
+            km_fim = st.number_input(
+                "Km Final:",
+                value=None,
+                placeholder="Digite o KM Final",
+                min_value=0.0,
+                step=1.0,
+                format="%.0f",
+                key="km_fim_input"
+            )
+
+            destino_atualizado = st.text_input(
+                "Destino / Rota realizada:",
+                value=dados_ativos.get("destino", "")
+            )
+
+            btn_start_final = st.form_submit_button("🏁 Concluir Viagem (Start Final)", use_container_width=True)
+
+        if btn_start_final:
+            if km_fim is None or km_fim == 0:
+                st.error("⚠️ Por favor, digite o Km Final.")
+                return
+
+            km_final_int = extrair_inteiro_km(km_fim)
+            if km_final_int < km_inicial_val:
+                st.error(f"⚠️ O Km Final ({km_final_int}) não pode ser menor que o Km Inicial ({km_inicial_val}).")
+                return
+
+            km_percorrido = int(km_final_int - km_inicial_val)
+            tempo_uso_calculado = calcular_duracao(
+                dados_ativos.get("data_inicial", ""),
+                dados_ativos.get("horario_inicial", ""),
+                data_fim,
+                hora_fim
+            )
+
+            chave_transacao_final = f"finalizar_{dados_ativos.get('rv')}_{km_final_int}"
+            if st.session_state.get("ultima_transacao") == chave_transacao_final:
+                st.warning("⚠️ Esta finalização já está sendo processada. Aguarde...")
+                return
+            st.session_state["ultima_transacao"] = chave_transacao_final
+
+            payload_finalizar = {
+                "acao": "finalizar",
+                "id": dados_ativos.get("id"),
+                "rv": str(dados_ativos.get("rv")).strip(),
+                "placa": str(dados_ativos.get("placa")).strip(),
+                "condutor": str(dados_ativos.get("condutor")).strip(),
+                "data_final_sql": data_fim.strftime("%Y-%m-%d"),
+                "horario_final": hora_fim.strftime("%H:%M:%S"),
+                "km_inicial": int(km_inicial_val),
+                "km_final": int(km_final_int),
+                "km_percorrido": int(km_percorrido),
+                "tempo_uso": tempo_uso_calculado,
+                "destino": destino_atualizado.strip() if destino_atualizado.strip() else dados_ativos.get("destino")
+            }
+
+            with st.spinner("Finalizando viagem no banco de dados..."):
+                sucesso, msg = gravar_viagem_supabase(payload_finalizar)
+
+            if sucesso:
+                st.success(f"✅ Viagem {dados_ativos.get('rv')} finalizada com sucesso! Total percorrido: {km_percorrido} km.")
+                st.cache_data.clear()
+                st.session_state["ultima_transacao"] = None
+                time.sleep(2)
+                st.rerun()
+            else:
+                st.session_state["ultima_transacao"] = None
+                st.error(f"❌ {msg}")
+
+    # =========================================================================
+    # CENÁRIO 2: INÍCIO DE NOVA VIAGEM
+    # =========================================================================
+    else:
+        df_veiculos_todos = carregar_veiculos()
+        if df_veiculos_todos.empty:
+            st.error("Nenhum veículo disponível na tabela frota.")
+            return
+
+        acesso_norm = normalizar_texto(acesso_local)
+
+        if acesso_norm in ["geral", "todas", "todos", "adm", "admin", ""]:
+            df_veiculos = df_veiculos_todos.copy()
+            st.caption("🌐 **Acesso Geral:** Todos os veículos da frota estão disponíveis para escolha.")
+        else:
+            df_veiculos = df_veiculos_todos[
+                df_veiculos_todos["local_pernoite"].apply(lambda loc: acesso_norm in normalizar_texto(loc))
+            ].copy()
+            st.caption(f"📍 **Acesso Restrito:** Exibindo veículos com pernoite em **{acesso_local}**.")
+
+        if df_veiculos.empty:
+            st.warning(f"⚠️ Nenhum veículo cadastrado com pernoite para sua localidade ({acesso_local}). Contate o gestor de frota.")
+            return
+
+        st.markdown('<div class="section-subheading">1. Seleção do Veículo</div>', unsafe_allow_html=True)
+
+        df_veiculos["rotulo_completo"] = df_veiculos.apply(
+            lambda r: f"{r['placa']} - {r['veiculo']} ({r['local_pernoite']})" if r.get('local_pernoite') else f"{r['placa']} - {r['veiculo']}",
+            axis=1
+        )
+        opcoes = ["-- Selecione um veículo --"] + df_veiculos["rotulo_completo"].tolist()
+        veiculo_escolhido = st.selectbox("Veículo da Frota:", options=opcoes, key="select_veiculo")
+
+        if veiculo_escolhido != "-- Selecione um veículo --":
+            dados_veiculo = df_veiculos[df_veiculos["rotulo_completo"] == veiculo_escolhido].iloc[0]
+            placa = dados_veiculo["placa"]
+            modelo = dados_veiculo["veiculo"]
+            cidade_veiculo = dados_veiculo.get("local_pernoite", "Não informado")
+            placa_limpa = limpar_placa(placa)
+
+            if placa_limpa in veiculos_em_uso:
+                ocupante = veiculos_em_uso[placa_limpa]
+                st.error(f"🚫 **Veículo Indisponível!** O veículo de placa **{placa}** já está em viagem aberta iniciada por **{ocupante['condutor']}** em {ocupante['data_inicial']} às {ocupante['horario_inicial']}.")
+                st.info(f"Código da viagem aberta em andamento: **{ocupante['rv']}**. Escolha outro veículo ou aguarde a finalização.")
+                return
+
+            codigo_rv_previsto = gerar_proximo_rv(df_lanc, placa, ano_atual)
+
+            st.markdown(f"""
+                <div class="card-vehicle-info">
+                    <b>🎫 Registro de Viagem:</b> {codigo_rv_previsto}<br>
+                    <b>👤 Condutor:</b> {nome_condutor}<br>
+                    <b>🚙 Veículo:</b> {modelo}<br>
+                    <b>🔢 Placa:</b> {placa}<br>
+                    <b>📍 Base/Pernoite:</b> {cidade_veiculo}
+                </div>
+            """, unsafe_allow_html=True)
+
+            st.markdown('<div class="section-subheading">2. Start Inicial (Saída do Veículo)</div>', unsafe_allow_html=True)
+            with st.form("form_start_inicial"):
+                col_d, col_h = st.columns(2)
+                with col_d:
+                    data_ini = st.date_input("Data Inicial:", value=agora.date(), format="DD/MM/YYYY")
+                with col_h:
+                    hora_ini = st.time_input("Horário Inicial:", value=agora.time().replace(microsecond=0))
+
+                km_ini = st.number_input(
+                    "Km Inicial:",
+                    value=None,
+                    placeholder="Digite o Km Inicial...",
+                    min_value=0.0,
+                    step=1.0,
+                    format="%.0f",
+                    key="km_ini_input"
                 )
+                destino_ini = st.text_input("Destino / Rota planejada:", placeholder="Ex: Rota Araraquara, São Carlos...")
+
+                btn_start_inicial = st.form_submit_button("🚀 Iniciar Viagem (Start Inicial)", use_container_width=True)
+
+            if btn_start_inicial:
+                if km_ini is None:
+                    st.error("⚠️ Por favor, digite o Km Inicial do veículo.")
+                    return
+
+                km_ini_val = extrair_inteiro_km(km_ini)
+                if km_ini_val <= 0:
+                    st.error("⚠️ O Km Inicial deve ser maior que zero.")
+                    return
+                if not destino_ini.strip():
+                    st.error("⚠️ Por favor, informe o Destino da viagem.")
+                    return
+
+                df_lanc_tempo_real = carregar_lancamentos_existentes()
+                duplicado, motivo_duplicado = verificar_lancamento_duplicado(
+                    df_lanc_tempo_real,
+                    rv_codigo=codigo_rv_previsto,
+                    placa=placa,
+                    condutor=nome_condutor,
+                    data_ini_br=data_ini.strftime("%d/%m/%Y"),
+                    km_ini=km_ini_val
+                )
+
+                if duplicado:
+                    st.error(f"🚫 **Lançamento Duplicado Impedido:** {motivo_duplicado}")
+                    return
+
+                chave_transacao_ini = f"iniciar_{codigo_rv_previsto}_{placa}_{km_ini_val}"
+                if st.session_state.get("ultima_transacao") == chave_transacao_ini:
+                    st.warning("⚠️ Esta viagem já está sendo enviada. Aguarde a confirmação...")
+                    return
+                st.session_state["ultima_transacao"] = chave_transacao_ini
+
+                payload_iniciar = {
+                    "acao": "iniciar",
+                    "rv": codigo_rv_previsto,
+                    "condutor": nome_condutor,
+                    "usuario": usuario_atual,
+                    "placa": placa,
+                    "veiculo": modelo,
+                    "data_inicial_sql": data_ini.strftime("%Y-%m-%d"),
+                    "horario_inicial": hora_ini.strftime("%H:%M:%S"),
+                    "km_inicial": km_ini_val,
+                    "destino": destino_ini.strip()
+                }
+
+                with st.spinner("Registrando saída no banco de dados..."):
+                    sucesso, msg = gravar_viagem_supabase(payload_iniciar)
+
+                if sucesso:
+                    st.success(f"✅ Viagem {codigo_rv_previsto} iniciada com sucesso!")
+                    st.cache_data.clear()
+                    st.session_state["ultima_transacao"] = None
+                    time.sleep(1.5)
+                    st.rerun()
+                else:
+                    st.session_state["ultima_transacao"] = None
+                    st.error(f"❌ {msg}")
 
 
 if __name__ == "__main__":
