@@ -128,7 +128,6 @@ def limpar_placa(placa: Any) -> str:
 
 
 def normalizar_linha_usuario(row: Dict[str, Any]) -> Dict[str, Any]:
-    """Padroniza chaves de usuario_frota independente do case das colunas."""
     mapa = {str(k).strip().lower(): v for k, v in (row or {}).items()}
     usr_val = str(mapa.get("usuario") or mapa.get("login") or "").strip().lower()
     sen_val = str(mapa.get("senha") or mapa.get("password") or "").strip()
@@ -147,6 +146,37 @@ def buscar_usuarios_frota(cur) -> list:
     cur.execute("SELECT * FROM usuario_frota ORDER BY 1 ASC")
     rows = cur.fetchall() or []
     return [normalizar_linha_usuario(dict(u)) for u in rows]
+
+
+def autenticar_usuario_no_banco(usuario_in: str, senha_in: str) -> Dict[str, Any]:
+    u_limpo = str(usuario_in or "").strip().lower()
+    s_limpa = str(senha_in or "").strip()
+
+    if not u_limpo or not s_limpa:
+        return {"ok": False, "message": "Informe o usuário e a senha."}
+
+    with get_db_connection(autocommit=True) as conn:
+        with conn.cursor() as cur:
+            usuarios = buscar_usuarios_frota(cur)
+
+    if not usuarios:
+        return {"ok": False, "message": "Nenhum registro encontrado na tabela usuario_frota."}
+
+    for u in usuarios:
+        u_db = str(u.get("usuario") or "").strip().lower()
+        s_db = str(u.get("senha") or "").strip()
+        if u_db == u_limpo and (s_db == s_limpa or s_db.lower() == s_limpa.lower()):
+            return {
+                "ok": True,
+                "user": {
+                    "id": u.get("id"),
+                    "nome": u.get("nome") or u_db,
+                    "usuario": u_db,
+                    "acesso": u.get("acesso") or "Geral"
+                }
+            }
+
+    return {"ok": False, "message": "Usuário ou senha incorretos na tabela usuario_frota!"}
 
 
 def serializar_viagem(row: Dict[str, Any]) -> Dict[str, Any]:
@@ -281,45 +311,33 @@ def processar_acao_mobile(payload: Dict[str, Any]) -> Dict[str, Any]:
     payload = payload or {}
     acao = str(payload.get("acao") or "").strip().lower()
 
+    if acao == "login":
+        try:
+            auth = autenticar_usuario_no_banco(payload.get("usuario"), payload.get("senha"))
+            if not auth.get("ok"):
+                return {"status": "error", "message": auth.get("message") or "Usuário ou senha incorretos!"}
+            estado = carregar_estado_frota()
+            return {
+                "status": "success",
+                "user": auth.get("user"),
+                **estado
+            }
+        except Exception as e:
+            return {"status": "error", "message": f"Erro ao consultar usuario_frota: {str(e)}"}
+
+    if acao == "sync":
+        try:
+            estado = carregar_estado_frota()
+            return {"status": "success", **estado}
+        except Exception as e:
+            return {"status": "error", "message": str(e)}
+
     conn = None
     try:
         conn = get_db_connection(autocommit=False)
         with conn.cursor() as cur:
 
-            if acao == "login":
-                usuario_in = str(payload.get("usuario") or "").strip().lower()
-                senha_in = str(payload.get("senha") or "").strip().lower()
-
-                todos_usuarios = buscar_usuarios_frota(cur)
-                user_valido = next(
-                    (
-                        x for x in todos_usuarios
-                        if str(x.get("usuario") or "").strip().lower() == usuario_in
-                        and str(x.get("senha") or "").strip().lower() == senha_in
-                    ),
-                    None
-                )
-
-                if not user_valido:
-                    return {"status": "error", "message": "Usuário ou senha incorretos!"}
-
-                estado = carregar_estado_frota()
-                return {
-                    "status": "success",
-                    "user": {
-                        "id": user_valido.get("id"),
-                        "nome": user_valido.get("nome"),
-                        "usuario": user_valido.get("usuario"),
-                        "acesso": user_valido.get("acesso")
-                    },
-                    **estado
-                }
-
-            elif acao == "sync":
-                estado = carregar_estado_frota()
-                return {"status": "success", **estado}
-
-            elif acao == "iniciar_viagem":
+            if acao == "iniciar_viagem":
                 condutor = str(payload.get("condutor") or "").strip()
                 placa = limpar_placa(payload.get("placa"))
                 veiculo = str(payload.get("veiculo") or "").strip()
@@ -485,7 +503,6 @@ def main():
             return
 
     state = st.session_state["mobile_frota_state"]
-    # Recarrega usuários frescos caso necessário ao renderizar login
     dados_json_str = json.dumps(state["dados_iniciais"], default=str, ensure_ascii=False)
     dados_b64 = base64.b64encode(dados_json_str.encode("utf-8")).decode("ascii")
 
