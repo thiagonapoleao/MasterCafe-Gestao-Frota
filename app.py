@@ -5,7 +5,7 @@ import base64
 import tempfile
 import traceback
 from datetime import datetime, timezone, timedelta
-from typing import Dict, Any, Optional
+from typing import Dict, Any
 from pathlib import Path
 
 import streamlit as st
@@ -311,8 +311,19 @@ def processar_acao_mobile(payload: Dict[str, Any]) -> Dict[str, Any]:
     payload = payload or {}
     acao = str(payload.get("acao") or "").strip().lower()
 
-    if acao == "logout":
-        return {"status": "logout"}
+    if acao == "login":
+        try:
+            auth = autenticar_usuario_no_banco(payload.get("usuario"), payload.get("senha"))
+            if not auth.get("ok"):
+                return {"status": "error", "message": auth.get("message") or "Usuário ou senha incorretos!"}
+            estado = carregar_estado_frota()
+            return {
+                "status": "success",
+                "user": auth.get("user"),
+                **estado
+            }
+        except Exception as e:
+            return {"status": "error", "message": f"Erro ao consultar usuario_frota: {str(e)}"}
 
     if acao == "sync":
         try:
@@ -477,43 +488,7 @@ def processar_acao_mobile(payload: Dict[str, Any]) -> Dict[str, Any]:
     return {"status": "ignored"}
 
 
-def renderizar_tela_login_nativa():
-    col_e, col_c, col_d = st.columns([1, 2.2, 1])
-    with col_c:
-        st.markdown("<br>", unsafe_allow_html=True)
-        if LOGO_DATA_URI:
-            st.image(LOGO_DATA_URI, width=140)
-        st.markdown("### 🚗 Controle de Frotas")
-        st.caption("Acesso do Condutor — Tabela usuario_frota")
-
-        with st.form("form_login_usuario_frota", clear_on_submit=False):
-            usuario_inp = st.text_input("Usuário", placeholder="Digite seu usuário")
-            senha_inp = st.text_input("Senha", type="password", placeholder="Digite sua senha")
-            entrar_btn = st.form_submit_button("Entrar no Sistema", use_container_width=True)
-
-            if entrar_btn:
-                try:
-                    auth = autenticar_usuario_no_banco(usuario_inp, senha_inp)
-                except Exception as err:
-                    st.error(f"Erro ao conectar na tabela usuario_frota: {err}")
-                    return
-
-                if auth.get("ok") and auth.get("user"):
-                    st.session_state["usuario_autenticado"] = auth["user"]
-                    st.rerun()
-                else:
-                    st.error(auth.get("message") or "Usuário ou senha incorretos na tabela usuario_frota!")
-
-
 def main():
-    if "usuario_autenticado" not in st.session_state:
-        st.session_state["usuario_autenticado"] = None
-
-    usuario_atual: Optional[Dict[str, Any]] = st.session_state["usuario_autenticado"]
-    if not usuario_atual:
-        renderizar_tela_login_nativa()
-        return
-
     if "mobile_frota_state" not in st.session_state:
         try:
             st.session_state["mobile_frota_state"] = {
@@ -528,11 +503,7 @@ def main():
             return
 
     state = st.session_state["mobile_frota_state"]
-    dados_payload = {
-        "user": usuario_atual,
-        **state["dados_iniciais"]
-    }
-    dados_json_str = json.dumps(dados_payload, default=str, ensure_ascii=False)
+    dados_json_str = json.dumps(state["dados_iniciais"], default=str, ensure_ascii=False)
     dados_b64 = base64.b64encode(dados_json_str.encode("utf-8")).decode("ascii")
 
     evento = mobile_frota_component(
@@ -549,12 +520,6 @@ def main():
         if req_id and req_id != state["last_request_id"]:
             state["last_request_id"] = req_id
             payload = evento.get("payload") or {}
-
-            if str(payload.get("acao") or "").strip().lower() == "logout":
-                st.session_state["usuario_autenticado"] = None
-                st.session_state.pop("mobile_frota_state", None)
-                st.rerun()
-                return
 
             if endpoint == "/api/action":
                 res = processar_acao_mobile(payload)
