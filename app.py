@@ -62,20 +62,18 @@ BASE_DIR = Path(__file__).resolve().parent
 
 DATABASE_URL = "postgresql://postgres.asptoykwjnpxwvnixslw:napoleao140205@aws-1-us-east-1.pooler.supabase.com:6543/postgres"
 
+# 1. Localiza o frontend/mobile_frota.html como caminho padrão (mesmo padrão do dashbord_frota)
 ARQUIVO_HTML_ORIGEM = None
 for caminho_teste in [
     BASE_DIR / "frontend" / "mobile_frota.html",
-    BASE_DIR / "templates" / "mobile_frota.html",
-    BASE_DIR / "mobile_frota.html",
-    BASE_DIR / "frontend" / "index.html",
-    BASE_DIR / "index.html",
+    Path.cwd() / "frontend" / "mobile_frota.html",
 ]:
     if caminho_teste.is_file():
         ARQUIVO_HTML_ORIGEM = caminho_teste
         break
 
 if ARQUIVO_HTML_ORIGEM is None:
-    st.error("Erro crítico: mobile_frota.html não encontrado no repositório.")
+    st.error("Erro crítico: frontend/mobile_frota.html não encontrado no repositório.")
     st.stop()
 
 
@@ -127,56 +125,31 @@ def limpar_placa(placa: Any) -> str:
     return re.sub(r"[^A-Za-z0-9]", "", str(placa or "")).upper()
 
 
-def normalizar_linha_usuario(row: Dict[str, Any]) -> Dict[str, Any]:
-    mapa = {str(k).strip().lower(): v for k, v in (row or {}).items()}
-    usr_val = str(mapa.get("usuario") or mapa.get("login") or "").strip().lower()
-    sen_val = str(mapa.get("senha") or mapa.get("password") or "").strip()
-    nome_val = str(mapa.get("nome") or usr_val or "Condutor").strip()
-    acesso_val = str(mapa.get("acesso") or mapa.get("nivel_acesso") or "Geral").strip()
-    return {
-        "id": mapa.get("id"),
-        "nome": nome_val,
-        "usuario": usr_val,
-        "senha": sen_val,
-        "acesso": acesso_val
-    }
+def validar_credenciais_usuario_frota(usuario_digitado: str, senha_digitada: str) -> Optional[Dict[str, Any]]:
+    """Valida exatamente o que foi digitado nos campos contra a tabela usuario_frota."""
+    u_input = str(usuario_digitado or "").strip().lower()
+    s_input = str(senha_digitada or "").strip()
 
-
-def buscar_usuarios_frota(cur) -> list:
-    cur.execute("SELECT * FROM usuario_frota ORDER BY 1 ASC")
-    rows = cur.fetchall() or []
-    return [normalizar_linha_usuario(dict(u)) for u in rows]
-
-
-def autenticar_usuario_no_banco(usuario_in: str, senha_in: str) -> Dict[str, Any]:
-    u_limpo = str(usuario_in or "").strip().lower()
-    s_limpa = str(senha_in or "").strip()
-
-    if not u_limpo or not s_limpa:
-        return {"ok": False, "message": "Informe o usuário e a senha."}
+    if not u_input or not s_input:
+        return None
 
     with get_db_connection(autocommit=True) as conn:
         with conn.cursor() as cur:
-            usuarios = buscar_usuarios_frota(cur)
+            cur.execute("SELECT * FROM usuario_frota")
+            rows = cur.fetchall() or []
 
-    if not usuarios:
-        return {"ok": False, "message": "Nenhum registro encontrado na tabela usuario_frota."}
-
-    for u in usuarios:
-        u_db = str(u.get("usuario") or "").strip().lower()
-        s_db = str(u.get("senha") or "").strip()
-        if u_db == u_limpo and (s_db == s_limpa or s_db.lower() == s_limpa.lower()):
+    for row in rows:
+        mapa = {str(k).strip().lower(): v for k, v in dict(row).items()}
+        u_db = str(mapa.get("usuario") or mapa.get("login") or "").strip().lower()
+        s_db = str(mapa.get("senha") or mapa.get("password") or "").strip()
+        if u_db == u_input and s_db == s_input:
             return {
-                "ok": True,
-                "user": {
-                    "id": u.get("id"),
-                    "nome": u.get("nome") or u_db,
-                    "usuario": u_db,
-                    "acesso": u.get("acesso") or "Geral"
-                }
+                "id": mapa.get("id"),
+                "nome": str(mapa.get("nome") or u_db).strip(),
+                "usuario": u_db,
+                "acesso": str(mapa.get("acesso") or mapa.get("nivel_acesso") or "Geral").strip()
             }
-
-    return {"ok": False, "message": "Usuário ou senha incorretos na tabela usuario_frota!"}
+    return None
 
 
 def serializar_viagem(row: Dict[str, Any]) -> Dict[str, Any]:
@@ -232,15 +205,12 @@ def gerar_proximo_rv_postgres(cur, placa: str, ano_str: str) -> str:
 
 
 def carregar_estado_frota() -> Dict[str, Any]:
-    usuarios = []
     frota = []
     viagens_abertas = []
     ultimas_viagens = []
 
     with get_db_connection(autocommit=True) as conn:
         with conn.cursor() as cur:
-            usuarios = buscar_usuarios_frota(cur)
-
             cur.execute("""
                 SELECT id,
                        COALESCE(placa::text, '') AS placa,
@@ -297,7 +267,6 @@ def carregar_estado_frota() -> Dict[str, Any]:
 
     agora = agora_brasil()
     return {
-        "usuarios": usuarios,
         "frota": frota,
         "viagens_abertas": viagens_abertas,
         "ultimas_viagens": ultimas_viagens,
@@ -493,16 +462,16 @@ def renderizar_tela_login_nativa():
 
             if entrar_btn:
                 try:
-                    auth = autenticar_usuario_no_banco(usuario_inp, senha_inp)
+                    user_validado = validar_credenciais_usuario_frota(usuario_inp, senha_inp)
                 except Exception as err:
                     st.error(f"Erro ao conectar na tabela usuario_frota: {err}")
                     return
 
-                if auth.get("ok") and auth.get("user"):
-                    st.session_state["usuario_autenticado"] = auth["user"]
+                if user_validado:
+                    st.session_state["usuario_autenticado"] = user_validado
                     st.rerun()
                 else:
-                    st.error(auth.get("message") or "Usuário ou senha incorretos na tabela usuario_frota!")
+                    st.error("Usuário ou senha inválidos na tabela usuario_frota.")
 
 
 def main():
