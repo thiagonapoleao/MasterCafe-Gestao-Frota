@@ -202,19 +202,18 @@ BASE_DIR = Path(__file__).resolve().parent
 
 DATABASE_URL = "postgresql://postgres.asptoykwjnpxwvnixslw:napoleao140205@aws-1-us-east-1.pooler.supabase.com:6543/postgres"
 
+# 1. Localiza exclusivamente frontend/mobile_frota.html
 ARQUIVO_HTML_ORIGEM = None
 for caminho_teste in [
     BASE_DIR / "frontend" / "mobile_frota.html",
     Path.cwd() / "frontend" / "mobile_frota.html",
-    BASE_DIR / "mobile_frota.html",
-    Path.cwd() / "mobile_frota.html",
 ]:
     if caminho_teste.is_file():
         ARQUIVO_HTML_ORIGEM = caminho_teste
         break
 
 if ARQUIVO_HTML_ORIGEM is None:
-    st.error("Erro crítico: frontend/mobile_frota.html não encontrado no repositório.")
+    st.error("Erro crítico: frontend/mobile_frota.html não encontrado na pasta frontend.")
     st.stop()
 
 
