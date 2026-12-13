@@ -56,7 +56,7 @@ st.markdown("""
             min-height: 0 !important;
         }
 
-        /* Fundo cinza claro e card branco único */
+        /* Fundo cinza claro e card branco único com formulário branco */
         .stApp, [data-testid="stAppViewContainer"] {
             background-color: #e2e8f0 !important;
         }
@@ -66,6 +66,22 @@ st.markdown("""
             border-radius: 20px !important;
             padding: 20px 22px !important;
             box-shadow: 0 12px 28px rgba(15, 23, 42, 0.12) !important;
+        }
+        [data-testid="stForm"],
+        [data-testid="stForm"] > div {
+            background-color: #ffffff !important;
+            border: none !important;
+            box-shadow: none !important;
+        }
+        div[data-baseweb="input"],
+        div[data-baseweb="base-input"] {
+            background-color: #ffffff !important;
+            border: 1px solid #cbd5e1 !important;
+            border-radius: 12px !important;
+        }
+        div[data-baseweb="input"] input {
+            background-color: #ffffff !important;
+            color: #0f172a !important;
         }
         .stButton > button,
         [data-testid="stFormSubmitButton"] > button {
@@ -476,7 +492,7 @@ def renderizar_tela_login_nativa():
                     unsafe_allow_html=True
                 )
             st.markdown(
-                '<div style="text-align:center;margin-bottom:12px;"><h3 style="margin:0;color:#0f172a;">🚗 Controle de Frotas</h3><p style="margin:2px 0 0 0;font-size:12px;color:#64748b;">Acesso do Condutor — Tabela usuario_frota</p></div>',
+                '<div style="text-align:center;margin-bottom:12px;"><h3 style="margin:0;color:#0f172a;">Controle de Frotas</h3><p style="margin:2px 0 0 0;font-size:12px;color:#64748b;">Acesso do Condutor</p></div>',
                 unsafe_allow_html=True
             )
 
@@ -496,7 +512,7 @@ def renderizar_tela_login_nativa():
                         st.session_state["usuario_autenticado"] = user_validado
                         st.rerun()
                     else:
-                        st.error("Usuário ou senha inválidos na tabela usuario_frota.")
+                        st.error("Usuário ou senha inválidos.")
 
 
 def main():
