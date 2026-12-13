@@ -25,288 +25,32 @@ def agora_brasil() -> datetime:
 
 
 # =========================================================================
-# CONFIGURAÇÃO DA PÁGINA E CSS
+# CONFIGURAÇÃO DA PÁGINA STREAMLIT (MOBILE-FIRST SEM BORDAS)
 # =========================================================================
 st.set_page_config(
-    page_title="Gestão de Frota",
+    page_title="Controle de Uso - Frota",
     page_icon="🚗",
-    layout="centered",
+    layout="wide",
     initial_sidebar_state="collapsed"
 )
 
 st.markdown("""
     <style>
-        div[data-testid="stMarkdownContainer"]:empty,
-        div[data-testid="stMarkdownContainer"]:has(> style:only-child) {
-            display: none !important;
-            height: 0px !important;
-            margin: 0px !important;
-            padding: 0px !important;
-        }
-
-        div[data-testid="element-container"]:has(> div[data-testid="stMarkdownContainer"]:empty),
-        div[data-testid="element-container"]:has(> div[data-testid="stMarkdownContainer"] > style:only-child) {
-            display: none !important;
-            height: 0px !important;
-            margin: 0px !important;
-            padding: 0px !important;
-        }
-
-        section[data-testid="stSidebar"],
-        [data-testid="stSidebar"],
-        header[data-testid="stHeader"],
-        [data-testid="stHeader"],
-        div[data-testid="stSidebarCollapsedControl"],
-        [data-testid="stSidebarCollapsedControl"],
-        button[data-testid="baseButton-headerNoPadding"] {
-            display: none !important;
-            visibility: hidden !important;
-            height: 0px !important;
-            width: 0px !important;
-            opacity: 0 !important;
-            pointer-events: none !important;
-        }
-
-        #MainMenu, footer, .stDeployButton, [data-testid="stToolbarActions"],
-        [data-testid="manage-app-button"], div[data-testid="stDecoration"] {
-            display: none !important;
-            visibility: hidden !important;
-        }
-
-        :root, html, body, .stApp, [data-testid="stAppViewContainer"] {
-            background-color: #110426 !important;
-            background-image: 
-                radial-gradient(at 93.6% 5.6%, hsla(267.8, 100%, 14%, 1) 0%, hsla(267.8, 100%, 14%, 0) 100%), 
-                radial-gradient(at 49.6% 50.1%, hsla(264.1, 100%, 20%, 1) 0%, hsla(264.1, 100%, 20%, 0) 100%), 
-                radial-gradient(at 37.0% 89.3%, hsla(240.8, 100%, 29%, 1) 0%, hsla(240.8, 100%, 29%, 0) 100%) !important;
-            background-attachment: fixed !important;
-            background-size: cover !important;
-        }
-
-        .block-container,
-        div[data-testid="stAppViewContainer"] > .main > .block-container,
-        div[data-testid="stAppViewBlockContainer"] {
-            background-color: #FFFFFF !important;
-            border-radius: 20px !important;
-            padding-top: 14px !important;
-            padding-left: 28px !important;
-            padding-right: 28px !important;
-            padding-bottom: 34px !important;
-            margin-top: 1.2rem !important;
-            margin-bottom: 2.5rem !important;
-            max-width: 680px !important;
-            box-shadow: 0 20px 45px rgba(0, 0, 0, 0.32) !important;
-            border: 1px solid rgba(255, 255, 255, 0.15) !important;
-        }
-
-        div[data-testid="stExpander"] {
-            border: 1px solid rgba(147, 51, 234, 0.4) !important;
-            border-radius: 12px !important;
-            background-color: #110426 !important;
-            background-image: 
-                radial-gradient(at 93% 5%, hsla(267.8, 100%, 18%, 1) 0%, transparent 100%),
-                radial-gradient(at 49% 50%, hsla(264.1, 100%, 25%, 1) 0%, transparent 100%),
-                radial-gradient(at 37% 89%, hsla(240.8, 100%, 32%, 1) 0%, transparent 100%) !important;
-            margin-top: 0px !important;
-            margin-bottom: 12px !important;
-            box-shadow: 0 4px 14px rgba(17, 4, 38, 0.25) !important;
-            width: 100% !important;
-            box-sizing: border-box !important;
-        }
-
-        div[data-testid="stExpander"] summary::-webkit-details-marker,
-        div[data-testid="stExpander"] summary::marker {
+        #MainMenu, header, footer, [data-testid="stToolbar"], [data-testid="stDecoration"] {
             display: none !important;
         }
-
-        div[data-testid="stExpander"] summary svg,
-        div[data-testid="stExpander"] [data-testid="stExpanderToggleIcon"],
-        div[data-testid="stExpander"] summary > span:first-child:has(svg),
-        div[data-testid="stExpander"] summary > div:first-child:has(svg) {
-            display: none !important;
-            visibility: hidden !important;
-            width: 0px !important;
-            height: 0px !important;
-        }
-
-        div[data-testid="stExpander"] summary {
-            padding: 10px 18px !important;
-            font-size: 0.95rem !important;
-            font-weight: 700 !important;
-            color: #FFFFFF !important;
-            -webkit-text-fill-color: #FFFFFF !important;
-            letter-spacing: 0.02em !important;
-            list-style: none !important;
-            display: flex !important;
-            align-items: center !important;
-            justify-content: center !important;
-            text-align: center !important;
-            width: 100% !important;
-            box-sizing: border-box !important;
-            user-select: none !important;
-            cursor: pointer !important;
-            border-radius: 11px !important;
-            transition: all 0.2s ease-in-out !important;
-        }
-
-        div[data-testid="stExpander"] summary:hover {
-            filter: brightness(1.15) !important;
-            box-shadow: 0 0 16px rgba(168, 85, 247, 0.45) !important;
-        }
-
-        div[data-testid="stExpander"] div[data-testid="stExpanderDetails"] {
-            width: 100% !important;
-            box-sizing: border-box !important;
-            padding: 16px 18px !important;
-            background-color: #FFFFFF !important;
-            border-radius: 0 0 12px 12px !important;
-            border-top: 1px solid #E2E8F0 !important;
-        }
-
-        .logo-wrapper {
-            margin-top: 0px !important;
-            padding-top: 0px !important;
-            margin-bottom: 4px !important;
-        }
-
-        h1, h2, h3, h4, h5, h6, p, span, label {
-            color: #0F172A !important;
-        }
-
-        .stWidgetLabel p, label p {
-            color: #334155 !important;
-            font-weight: 600 !important;
-            font-size: 0.90rem !important;
-            margin-bottom: 4px !important;
-        }
-
-        .corporate-header {
-            background: transparent !important;
-            padding: 0 0 12px 0 !important;
-            text-align: center !important;
-            border-bottom: 1px solid #E2E8F0 !important;
-            margin-bottom: 1.3rem !important;
-        }
-        .corporate-title {
-            font-size: 1.45rem !important;
-            font-weight: 700 !important;
-            color: #0F172A !important;
-            margin: 4px 0 2px 0 !important;
-            letter-spacing: -0.025em !important;
-        }
-        .corporate-subtitle {
-            font-size: 1.15rem !important;
-            color: #475569 !important;
-            margin: 0 !important;
-            font-weight: 600 !important;
-            letter-spacing: -0.015em !important;
-        }
-
-        .section-subheading {
-            font-size: 1.05rem !important;
-            font-weight: 600 !important;
-            color: #1E293B !important;
-            margin-bottom: 1rem !important;
-            margin-top: 0.4rem !important;
-            letter-spacing: -0.01em !important;
-        }
-
-        [data-testid="stForm"] {
-            background-color: transparent !important;
-            border: none !important;
-            box-shadow: none !important;
-            padding: 0px !important;
-        }
-
-        div[data-baseweb="input"],
-        div[data-baseweb="base-input"],
-        div[data-baseweb="select"],
-        div[data-baseweb="select"] > div,
-        div[data-testid="stTextInput"] > div,
-        div[data-testid="stDateInput"] > div,
-        div[data-testid="stTimeInput"] > div,
-        div[data-testid="stNumberInput"] > div,
-        div[data-testid="stNumberInputContainer"] {
-            background-color: #F8FAFC !important;
-            border: 1px solid #CBD5E1 !important;
-            color: #0F172A !important;
-            border-radius: 8px !important;
-        }
-
-        div[data-baseweb="input"]:focus-within,
-        div[data-baseweb="select"]:focus-within,
-        div[data-testid="stNumberInputContainer"]:focus-within {
-            border-color: #2563EB !important;
-            box-shadow: 0 0 0 3px rgba(37, 99, 235, 0.15) !important;
-        }
-
-        input[type="text"], 
-        input[type="number"], 
-        input[type="password"],
-        input {
-            background-color: transparent !important;
-            color: #0F172A !important;
-            -webkit-text-fill-color: #0F172A !important;
-            border: none !important;
-            font-size: 0.94rem !important;
-            font-weight: 500 !important;
-        }
-
-        div[data-testid="stFormSubmitButton"] > button,
-        div.stButton > button[kind="primary"] {
-            background-color: #110426 !important;
-            background-image: 
-                radial-gradient(at 93% 5%, hsla(267.8, 100%, 18%, 1) 0%, transparent 100%),
-                radial-gradient(at 49% 50%, hsla(264.1, 100%, 25%, 1) 0%, transparent 100%),
-                radial-gradient(at 37% 89%, hsla(240.8, 100%, 32%, 1) 0%, transparent 100%) !important;
-            background-size: cover !important;
-            color: #FFFFFF !important;
-            -webkit-text-fill-color: #FFFFFF !important;
-            border: 1px solid rgba(147, 51, 234, 0.45) !important;
-            border-radius: 12px !important;
-            height: 50px !important;
-            min-height: 50px !important;
-            font-size: 1rem !important;
-            font-weight: 700 !important;
-            letter-spacing: 0.02em !important;
-            box-shadow: 0 4px 16px rgba(17, 4, 38, 0.35) !important;
-            cursor: pointer !important;
-            transition: all 0.2s ease-in-out !important;
-            width: 100% !important;
-            display: flex !important;
-            align-items: center !important;
-            justify-content: center !important;
-            text-align: center !important;
-            box-sizing: border-box !important;
-            margin-top: 14px !important;
-        }
-
-        div[data-testid="stFormSubmitButton"] > button:hover,
-        div.stButton > button[kind="primary"]:hover {
-            filter: brightness(1.18) !important;
-            transform: translateY(-1px) !important;
-            box-shadow: 0 6px 20px rgba(168, 85, 247, 0.5) !important;
-            border-color: rgba(168, 85, 247, 0.75) !important;
-        }
-
-        /* Quando logado, o componente ocupa a largura completa sem limitar o card estreito */
-        .app-logado-mode .block-container,
-        .app-logado-mode div[data-testid="stAppViewContainer"] > .main > .block-container,
-        .app-logado-mode div[data-testid="stAppViewBlockContainer"] {
-            background-color: transparent !important;
-            border: none !important;
-            box-shadow: none !important;
+        .block-container {
             padding: 0 !important;
-            margin: 0 !important;
             max-width: 100% !important;
+            margin: 0 !important;
         }
-        .app-logado-mode iframe:not([height="0"]) {
+        iframe:not([height="0"]) {
             border: none !important;
             width: 100% !important;
             min-height: 100vh !important;
             display: block !important;
         }
-        .app-logado-mode iframe[height="0"] {
+        iframe[height="0"] {
             display: none !important;
             height: 0 !important;
             min-height: 0 !important;
@@ -318,18 +62,20 @@ BASE_DIR = Path(__file__).resolve().parent
 
 DATABASE_URL = "postgresql://postgres.asptoykwjnpxwvnixslw:napoleao140205@aws-1-us-east-1.pooler.supabase.com:6543/postgres"
 
-# 1. Localiza o frontend/mobile_frota.html como caminho padrão
 ARQUIVO_HTML_ORIGEM = None
 for caminho_teste in [
     BASE_DIR / "frontend" / "mobile_frota.html",
-    Path.cwd() / "frontend" / "mobile_frota.html",
+    BASE_DIR / "templates" / "mobile_frota.html",
+    BASE_DIR / "mobile_frota.html",
+    BASE_DIR / "frontend" / "index.html",
+    BASE_DIR / "index.html",
 ]:
     if caminho_teste.is_file():
         ARQUIVO_HTML_ORIGEM = caminho_teste
         break
 
 if ARQUIVO_HTML_ORIGEM is None:
-    st.error("Erro crítico: frontend/mobile_frota.html não encontrado no repositório.")
+    st.error("Erro crítico: mobile_frota.html não encontrado no repositório.")
     st.stop()
 
 
@@ -381,31 +127,56 @@ def limpar_placa(placa: Any) -> str:
     return re.sub(r"[^A-Za-z0-9]", "", str(placa or "")).upper()
 
 
-def validar_credenciais_usuario_frota(usuario_digitado: str, senha_digitada: str) -> Optional[Dict[str, Any]]:
-    """Valida exatamente o que foi digitado nos campos contra a tabela usuario_frota."""
-    u_input = str(usuario_digitado or "").strip().lower()
-    s_input = str(senha_digitada or "").strip()
+def normalizar_linha_usuario(row: Dict[str, Any]) -> Dict[str, Any]:
+    mapa = {str(k).strip().lower(): v for k, v in (row or {}).items()}
+    usr_val = str(mapa.get("usuario") or mapa.get("login") or "").strip().lower()
+    sen_val = str(mapa.get("senha") or mapa.get("password") or "").strip()
+    nome_val = str(mapa.get("nome") or usr_val or "Condutor").strip()
+    acesso_val = str(mapa.get("acesso") or mapa.get("nivel_acesso") or "Geral").strip()
+    return {
+        "id": mapa.get("id"),
+        "nome": nome_val,
+        "usuario": usr_val,
+        "senha": sen_val,
+        "acesso": acesso_val
+    }
 
-    if not u_input or not s_input:
-        return None
+
+def buscar_usuarios_frota(cur) -> list:
+    cur.execute("SELECT * FROM usuario_frota ORDER BY 1 ASC")
+    rows = cur.fetchall() or []
+    return [normalizar_linha_usuario(dict(u)) for u in rows]
+
+
+def autenticar_usuario_no_banco(usuario_in: str, senha_in: str) -> Dict[str, Any]:
+    u_limpo = str(usuario_in or "").strip().lower()
+    s_limpa = str(senha_in or "").strip()
+
+    if not u_limpo or not s_limpa:
+        return {"ok": False, "message": "Informe o usuário e a senha."}
 
     with get_db_connection(autocommit=True) as conn:
         with conn.cursor() as cur:
-            cur.execute("SELECT * FROM usuario_frota")
-            rows = cur.fetchall() or []
+            usuarios = buscar_usuarios_frota(cur)
 
-    for row in rows:
-        mapa = {str(k).strip().lower(): v for k, v in dict(row).items()}
-        u_db = str(mapa.get("usuario") or mapa.get("login") or "").strip().lower()
-        s_db = str(mapa.get("senha") or mapa.get("password") or "").strip()
-        if u_db == u_input and s_db == s_input:
+    if not usuarios:
+        return {"ok": False, "message": "Nenhum registro encontrado na tabela usuario_frota."}
+
+    for u in usuarios:
+        u_db = str(u.get("usuario") or "").strip().lower()
+        s_db = str(u.get("senha") or "").strip()
+        if u_db == u_limpo and (s_db == s_limpa or s_db.lower() == s_limpa.lower()):
             return {
-                "id": mapa.get("id"),
-                "nome": str(mapa.get("nome") or u_db).strip(),
-                "usuario": u_db,
-                "acesso": str(mapa.get("acesso") or mapa.get("nivel_acesso") or "Geral").strip()
+                "ok": True,
+                "user": {
+                    "id": u.get("id"),
+                    "nome": u.get("nome") or u_db,
+                    "usuario": u_db,
+                    "acesso": u.get("acesso") or "Geral"
+                }
             }
-    return None
+
+    return {"ok": False, "message": "Usuário ou senha incorretos na tabela usuario_frota!"}
 
 
 def serializar_viagem(row: Dict[str, Any]) -> Dict[str, Any]:
@@ -461,12 +232,15 @@ def gerar_proximo_rv_postgres(cur, placa: str, ano_str: str) -> str:
 
 
 def carregar_estado_frota() -> Dict[str, Any]:
+    usuarios = []
     frota = []
     viagens_abertas = []
     ultimas_viagens = []
 
     with get_db_connection(autocommit=True) as conn:
         with conn.cursor() as cur:
+            usuarios = buscar_usuarios_frota(cur)
+
             cur.execute("""
                 SELECT id,
                        COALESCE(placa::text, '') AS placa,
@@ -523,6 +297,7 @@ def carregar_estado_frota() -> Dict[str, Any]:
 
     agora = agora_brasil()
     return {
+        "usuarios": usuarios,
         "frota": frota,
         "viagens_abertas": viagens_abertas,
         "ultimas_viagens": ultimas_viagens,
@@ -535,6 +310,9 @@ def carregar_estado_frota() -> Dict[str, Any]:
 def processar_acao_mobile(payload: Dict[str, Any]) -> Dict[str, Any]:
     payload = payload or {}
     acao = str(payload.get("acao") or "").strip().lower()
+
+    if acao == "logout":
+        return {"status": "logout"}
 
     if acao == "sync":
         try:
@@ -700,35 +478,31 @@ def processar_acao_mobile(payload: Dict[str, Any]) -> Dict[str, Any]:
 
 
 def renderizar_tela_login_nativa():
-    st.markdown('<div class="logo-wrapper">', unsafe_allow_html=True)
-    if LOGO_DATA_URI:
-        col_l1, col_logo, col_l2 = st.columns([1, 1.4, 1])
-        with col_logo:
-            st.image(LOGO_DATA_URI, use_container_width=True)
-    else:
-        st.markdown('<div class="corporate-title" style="text-align: center;">🚗 Controle de Frotas</div>', unsafe_allow_html=True)
-    st.markdown('</div>', unsafe_allow_html=True)
+    col_e, col_c, col_d = st.columns([1, 2.2, 1])
+    with col_c:
+        st.markdown("<br>", unsafe_allow_html=True)
+        if LOGO_DATA_URI:
+            st.image(LOGO_DATA_URI, width=140)
+        st.markdown("### 🚗 Controle de Frotas")
+        st.caption("Acesso do Condutor — Tabela usuario_frota")
 
-    st.markdown('<div class="corporate-header"><p class="corporate-subtitle">Portal de Acesso do Condutor</p></div>', unsafe_allow_html=True)
+        with st.form("form_login_usuario_frota", clear_on_submit=False):
+            usuario_inp = st.text_input("Usuário", placeholder="Digite seu usuário")
+            senha_inp = st.text_input("Senha", type="password", placeholder="Digite sua senha")
+            entrar_btn = st.form_submit_button("Entrar no Sistema", use_container_width=True)
 
-    with st.form("form_login_usuario_frota", clear_on_submit=False):
-        st.markdown('<div class="section-subheading">Identificação do Condutor</div>', unsafe_allow_html=True)
-        usuario_inp = st.text_input("Usuário:", placeholder="Digite seu usuário")
-        senha_inp = st.text_input("Senha:", type="password", placeholder="Digite sua senha")
-        entrar_btn = st.form_submit_button("Entrar no Sistema", use_container_width=True)
+            if entrar_btn:
+                try:
+                    auth = autenticar_usuario_no_banco(usuario_inp, senha_inp)
+                except Exception as err:
+                    st.error(f"Erro ao conectar na tabela usuario_frota: {err}")
+                    return
 
-        if entrar_btn:
-            try:
-                user_validado = validar_credenciais_usuario_frota(usuario_inp, senha_inp)
-            except Exception as err:
-                st.error(f"Erro ao conectar na tabela usuario_frota: {err}")
-                return
-
-            if user_validado:
-                st.session_state["usuario_autenticado"] = user_validado
-                st.rerun()
-            else:
-                st.error("Usuário ou senha inválidos na tabela usuario_frota.")
+                if auth.get("ok") and auth.get("user"):
+                    st.session_state["usuario_autenticado"] = auth["user"]
+                    st.rerun()
+                else:
+                    st.error(auth.get("message") or "Usuário ou senha incorretos na tabela usuario_frota!")
 
 
 def main():
@@ -739,8 +513,6 @@ def main():
     if not usuario_atual:
         renderizar_tela_login_nativa()
         return
-
-    st.markdown('<div class="app-logado-mode">', unsafe_allow_html=True)
 
     if "mobile_frota_state" not in st.session_state:
         try:
@@ -753,7 +525,6 @@ def main():
         except Exception:
             st.error("Erro ao conectar no banco de dados Supabase:")
             st.code(traceback.format_exc())
-            st.markdown("</div>", unsafe_allow_html=True)
             return
 
     state = st.session_state["mobile_frota_state"]
@@ -814,8 +585,6 @@ def main():
                     height=0,
                     width=0,
                 )
-
-    st.markdown("</div>", unsafe_allow_html=True)
 
 
 if __name__ == "__main__":
