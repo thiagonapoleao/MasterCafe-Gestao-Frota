@@ -56,12 +56,17 @@ st.markdown("""
             min-height: 0 !important;
         }
 
-        /* Fundo cinza claro e card branco único com formulário branco */
+        /* Fundo cinza claro e card principal branco com bordas arredondadas */
         .stApp, [data-testid="stAppViewContainer"] {
             background-color: #e2e8f0 !important;
         }
-        [data-testid="stVerticalBlockBorderWrapper"] {
+        [data-testid="stVerticalBlockBorderWrapper"],
+        [data-testid="stVerticalBlockBorderWrapper"] > div,
+        [data-testid="stVerticalBlockBorderWrapper"] > div > div[data-testid="stVerticalBlock"] {
             background-color: #ffffff !important;
+            background: #ffffff !important;
+        }
+        [data-testid="stVerticalBlockBorderWrapper"] {
             border: 1px solid #cbd5e1 !important;
             border-radius: 20px !important;
             padding: 20px 22px !important;
@@ -70,6 +75,7 @@ st.markdown("""
         [data-testid="stForm"],
         [data-testid="stForm"] > div {
             background-color: #ffffff !important;
+            background: #ffffff !important;
             border: none !important;
             box-shadow: none !important;
         }
@@ -488,11 +494,11 @@ def renderizar_tela_login_nativa():
         with st.container(border=True):
             if LOGO_DATA_URI:
                 st.markdown(
-                    f'<div style="text-align:center;margin-bottom:8px;"><img src="{LOGO_DATA_URI}" style="max-height:52px;width:auto;display:inline-block;" /></div>',
+                    f'<div style="text-align:center;margin-bottom:8px;background:#ffffff;"><img src="{LOGO_DATA_URI}" style="max-height:52px;width:auto;display:inline-block;" /></div>',
                     unsafe_allow_html=True
                 )
             st.markdown(
-                '<div style="text-align:center;margin-bottom:12px;"><h3 style="margin:0;color:#0f172a;">Controle de Frotas</h3><p style="margin:2px 0 0 0;font-size:12px;color:#64748b;">Acesso do Condutor</p></div>',
+                '<div style="text-align:center;margin-bottom:12px;background:#ffffff;"><h3 style="margin:0;color:#0f172a;">Controle de Frotas</h3><p style="margin:2px 0 0 0;font-size:12px;color:#64748b;">Acesso do Condutor</p></div>',
                 unsafe_allow_html=True
             )
 
