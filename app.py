@@ -25,7 +25,7 @@ def agora_brasil() -> datetime:
 
 
 # =========================================================================
-# CONFIGURAÇÃO DA PÁGINA STREAMLIT (TEMA CLARO COM CARD ÚNICO DE LOGIN)
+# CONFIGURAÇÃO DA PÁGINA STREAMLIT (TEMA CLARO COM BORDAS - PADRÃO MOBILE)
 # =========================================================================
 st.set_page_config(
     page_title="Controle de Uso - Frota",
@@ -53,26 +53,28 @@ st.markdown("""
         }
 
         .block-container {
-            padding: 1.5rem 0.75rem 2rem 0.75rem !important;
+            padding: 1rem 0.75rem 2rem 0.75rem !important;
             max-width: 100% !important;
             margin: 0 auto !important;
         }
 
-        /* Card Único de Login (Logo + Título + Inputs + Botão no mesmo container) */
+        /* Card de Login com bordas e sombra no mesmo estilo do mobile_frota.html */
         [data-testid="stForm"] {
-            max-width: 448px !important;
-            width: 100% !important;
-            margin: 1.5rem auto !important;
             background-color: #ffffff !important;
             border: 1px solid #e2e8f0 !important;
             border-radius: 24px !important;
-            padding: 2rem 1.75rem !important;
+            padding: 1.5rem !important;
             box-shadow: 0 20px 25px -5px rgba(15, 23, 42, 0.08), 0 8px 10px -6px rgba(15, 23, 42, 0.04) !important;
         }
 
-        .login-header-inner {
-            text-align: center;
-            margin-bottom: 1.25rem;
+        .login-card-shell {
+            max-width: 448px;
+            margin: 1.5rem auto;
+            background-color: #ffffff;
+            border: 1px solid #e2e8f0;
+            border-radius: 24px;
+            padding: 1.75rem 1.5rem;
+            box-shadow: 0 20px 25px -5px rgba(15, 23, 42, 0.08), 0 8px 10px -6px rgba(15, 23, 42, 0.04);
         }
 
         .login-logo-box {
@@ -585,41 +587,45 @@ def processar_acao_mobile(payload: Dict[str, Any]) -> Dict[str, Any]:
 
 
 def renderizar_tela_login_nativa():
-    with st.form("form_login_usuario_frota", clear_on_submit=False):
+    col_e, col_c, col_d = st.columns([1, 1.35, 1])
+    with col_c:
+        st.markdown('<div class="login-card-shell">', unsafe_allow_html=True)
         if LOGO_DATA_URI:
-            logo_html = (
-                f'<div class="login-logo-box">'
+            st.markdown(
+                f'<div style="text-align:center;"><div class="login-logo-box">'
                 f'<img src="{LOGO_DATA_URI}" alt="Logotipo" style="max-height:50px;width:auto;object-fit:contain;">'
-                f'</div>'
+                f'</div></div>',
+                unsafe_allow_html=True
             )
         else:
-            logo_html = '<div class="login-logo-box"><span style="font-size:1.5rem;font-weight:900;">🚗</span></div>'
+            st.markdown(
+                '<div style="text-align:center;"><div class="login-logo-box">'
+                '<span style="font-size:1.5rem;font-weight:900;">🚗</span>'
+                '</div></div>',
+                unsafe_allow_html=True
+            )
 
-        st.markdown(
-            f'<div class="login-header-inner">'
-            f'{logo_html}'
-            f'<h1 class="login-title">Controle de Frotas</h1>'
-            f'<p class="login-subtitle">Portal Mobile do Condutor</p>'
-            f'</div>',
-            unsafe_allow_html=True
-        )
+        st.markdown('<h1 class="login-title">Controle de Frotas</h1>', unsafe_allow_html=True)
+        st.markdown('<p class="login-subtitle">Portal Mobile do Condutor</p>', unsafe_allow_html=True)
+        st.markdown('</div>', unsafe_allow_html=True)
 
-        usuario_inp = st.text_input("Usuário *", placeholder="Digite seu usuário")
-        senha_inp = st.text_input("Senha *", type="password", placeholder="Digite sua senha")
-        entrar_btn = st.form_submit_button("Entrar no Sistema", use_container_width=True)
+        with st.form("form_login_usuario_frota", clear_on_submit=False):
+            usuario_inp = st.text_input("Usuário *", placeholder="Digite seu usuário")
+            senha_inp = st.text_input("Senha *", type="password", placeholder="Digite sua senha")
+            entrar_btn = st.form_submit_button("Entrar no Sistema", use_container_width=True)
 
-        if entrar_btn:
-            try:
-                user_validado = validar_credenciais_usuario_frota(usuario_inp, senha_inp)
-            except Exception as err:
-                st.error(f"Erro ao conectar na tabela usuario_frota: {err}")
-                return
+            if entrar_btn:
+                try:
+                    user_validado = validar_credenciais_usuario_frota(usuario_inp, senha_inp)
+                except Exception as err:
+                    st.error(f"Erro ao conectar na tabela usuario_frota: {err}")
+                    return
 
-            if user_validado:
-                st.session_state["usuario_autenticado"] = user_validado
-                st.rerun()
-            else:
-                st.error("Usuário ou senha incorretos.")
+                if user_validado:
+                    st.session_state["usuario_autenticado"] = user_validado
+                    st.rerun()
+                else:
+                    st.error("Usuário ou senha incorretos.")
 
 
 def main():
