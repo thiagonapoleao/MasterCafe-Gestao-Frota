@@ -39,7 +39,7 @@ st.markdown("""
         :root {
             color-scheme: light !important;
             --primary-color: #0284c7 !important;
-            --background-color: #f1f5f9 !important;
+            --background-color: #e2e8f0 !important;
             --secondary-background-color: #ffffff !important;
             --text-color: #0f172a !important;
         }
@@ -52,7 +52,7 @@ st.markdown("""
         html, body, .stApp, [data-testid="stAppViewContainer"],
         [data-testid="stAppViewContainer"] > .main {
             font-family: 'Inter', system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif !important;
-            background-color: #f1f5f9 !important;
+            background-color: #e2e8f0 !important;
             background-image: none !important;
             color: #0f172a !important;
             margin: 0 !important;
@@ -81,58 +81,58 @@ st.markdown("""
         }
 
         /* =====================================================================
-           TELA DE LOGIN — MESMO ESTILO E CSS DO DASHBOARD (TEMA CLARO)
+           CARD BRANCO CENTRALIZADO (MEIO HORIZONTAL E VERTICAL)
            ===================================================================== */
-        .frota-login-shell {
+        .login-page-stage {
             min-height: 100vh;
             width: 100%;
             display: flex;
             align-items: center;
             justify-content: center;
-            padding: 20px 14px;
-            background-color: #f1f5f9;
+            padding: 24px 16px;
+            background-color: #e2e8f0;
             box-sizing: border-box;
         }
 
-        .frota-login-shell [data-testid="stVerticalBlockBorderWrapper"] {
-            max-width: 448px !important;
+        .login-page-stage > div[data-testid="stVerticalBlock"],
+        .login-page-stage [data-testid="stVerticalBlockBorderWrapper"] {
+            max-width: 420px !important;
             width: 100% !important;
             margin: 0 auto !important;
             background-color: #ffffff !important;
-            border: 1px solid #e2e8f0 !important;
+            border: 1px solid #cbd5e1 !important;
             border-radius: 24px !important;
-            box-shadow: 0 20px 25px -5px rgba(15, 23, 42, 0.08), 0 8px 10px -6px rgba(15, 23, 42, 0.04) !important;
-            padding: 24px 28px !important;
+            box-shadow: 0 24px 48px -12px rgba(15, 23, 42, 0.22), 0 4px 16px -2px rgba(15, 23, 42, 0.08) !important;
+            padding: 28px 28px 26px 28px !important;
             box-sizing: border-box !important;
         }
 
-        .frota-login-brand {
+        .login-card-top {
             text-align: center;
-            margin-bottom: 16px;
+            margin-bottom: 18px;
         }
 
-        .frota-login-logo-frame {
+        .login-card-logo-box {
             display: inline-flex;
             align-items: center;
             justify-content: center;
             padding: 8px;
-            background-color: #ffffff;
+            background-color: #f8fafc;
             border: 1px solid #e2e8f0;
             border-radius: 16px;
-            box-shadow: 0 1px 2px rgba(15, 23, 42, 0.05);
             height: 68px;
             min-width: 68px;
             margin: 0 auto 12px auto;
         }
 
-        .frota-login-logo-frame img {
+        .login-card-logo-box img {
             max-height: 50px;
             width: auto;
             object-fit: contain;
             display: block;
         }
 
-        .frota-login-logo-fallback {
+        .login-card-fallback {
             width: 48px;
             height: 48px;
             border-radius: 12px;
@@ -145,7 +145,7 @@ st.markdown("""
             justify-content: center;
         }
 
-        .frota-login-heading {
+        .login-card-title {
             font-size: 20px;
             font-weight: 900;
             color: #0f172a;
@@ -154,14 +154,14 @@ st.markdown("""
             line-height: 1.25;
         }
 
-        .frota-login-caption {
+        .login-card-subtitle {
             font-size: 12px;
             font-weight: 500;
             color: #64748b;
             margin: 4px 0 0 0;
         }
 
-        .frota-login-shell [data-testid="stForm"] {
+        .login-page-stage [data-testid="stForm"] {
             background-color: #ffffff !important;
             border: none !important;
             box-shadow: none !important;
@@ -169,31 +169,32 @@ st.markdown("""
             margin: 0 !important;
         }
 
-        .frota-login-shell label p,
-        .frota-login-shell .stWidgetLabel p {
+        .login-page-stage label p,
+        .login-page-stage .stWidgetLabel p {
             font-size: 12px !important;
             font-weight: 700 !important;
             color: #334155 !important;
             margin-bottom: 6px !important;
         }
 
-        .frota-login-shell div[data-baseweb="input"],
-        .frota-login-shell div[data-baseweb="base-input"] {
-            background-color: #ffffff !important;
+        .login-page-stage div[data-baseweb="input"],
+        .login-page-stage div[data-baseweb="base-input"] {
+            background-color: #f8fafc !important;
             border: 1px solid #cbd5e1 !important;
-            border-radius: 16px !important;
+            border-radius: 14px !important;
             box-shadow: none !important;
-            transition: border-color 0.15s ease, box-shadow 0.15s ease;
+            transition: border-color 0.15s ease, box-shadow 0.15s ease, background-color 0.15s ease;
         }
 
-        .frota-login-shell div[data-baseweb="input"]:focus-within,
-        .frota-login-shell div[data-baseweb="base-input"]:focus-within {
+        .login-page-stage div[data-baseweb="input"]:focus-within,
+        .login-page-stage div[data-baseweb="base-input"]:focus-within {
+            background-color: #ffffff !important;
             border-color: #0284c7 !important;
             box-shadow: 0 0 0 3px rgba(2, 132, 199, 0.2) !important;
         }
 
-        .frota-login-shell input {
-            background-color: #ffffff !important;
+        .login-page-stage input {
+            background-color: transparent !important;
             color: #0f172a !important;
             -webkit-text-fill-color: #0f172a !important;
             font-size: 15px !important;
@@ -201,47 +202,47 @@ st.markdown("""
             padding: 11px 14px !important;
         }
 
-        .frota-login-shell input::placeholder {
+        .login-page-stage input::placeholder {
             color: #94a3b8 !important;
             -webkit-text-fill-color: #94a3b8 !important;
             opacity: 1 !important;
         }
 
-        .frota-login-shell div[data-testid="stFormSubmitButton"] > button {
+        .login-page-stage div[data-testid="stFormSubmitButton"] > button {
             width: 100% !important;
             background-color: #0284c7 !important;
             background-image: none !important;
             color: #ffffff !important;
             -webkit-text-fill-color: #ffffff !important;
             border: none !important;
-            border-radius: 16px !important;
+            border-radius: 14px !important;
             padding: 12px 16px !important;
             min-height: 46px !important;
             font-size: 14px !important;
             font-weight: 700 !important;
-            box-shadow: 0 10px 15px -3px rgba(2, 132, 199, 0.25) !important;
-            margin-top: 10px !important;
+            box-shadow: 0 10px 15px -3px rgba(2, 132, 199, 0.28) !important;
+            margin-top: 12px !important;
             cursor: pointer !important;
             transition: background-color 0.15s ease, transform 0.1s ease;
         }
 
-        .frota-login-shell div[data-testid="stFormSubmitButton"] > button:hover {
+        .login-page-stage div[data-testid="stFormSubmitButton"] > button:hover {
             background-color: #0369a1 !important;
         }
 
-        .frota-login-shell div[data-testid="stFormSubmitButton"] > button:active {
+        .login-page-stage div[data-testid="stFormSubmitButton"] > button:active {
             transform: scale(0.99);
         }
 
-        .frota-login-shell div[data-testid="stAlert"] {
+        .login-page-stage div[data-testid="stAlert"] {
             background-color: #fef2f2 !important;
             border: 1px solid #fecaca !important;
-            border-radius: 16px !important;
+            border-radius: 14px !important;
             color: #b91c1c !important;
             margin-top: 12px !important;
         }
 
-        .frota-login-shell div[data-testid="stAlert"] p {
+        .login-page-stage div[data-testid="stAlert"] p {
             color: #b91c1c !important;
             -webkit-text-fill-color: #b91c1c !important;
             font-size: 12px !important;
@@ -639,19 +640,19 @@ def processar_acao_mobile(payload: Dict[str, Any]) -> Dict[str, Any]:
 
 
 def renderizar_tela_login_nativa():
-    st.markdown('<div class="frota-login-shell">', unsafe_allow_html=True)
+    st.markdown('<div class="login-page-stage">', unsafe_allow_html=True)
     with st.container(border=True):
         if LOGO_DATA_URI:
-            logo_block = f'<img src="{LOGO_DATA_URI}" alt="Logotipo">'
+            logo_html = f'<img src="{LOGO_DATA_URI}" alt="Logotipo">'
         else:
-            logo_block = '<div class="frota-login-logo-fallback">🚗</div>'
+            logo_html = '<div class="login-card-fallback">🚗</div>'
 
         st.markdown(
             f"""
-            <div class="frota-login-brand">
-                <div class="frota-login-logo-frame">{logo_block}</div>
-                <h1 class="frota-login-heading">Controle de Frotas</h1>
-                <p class="frota-login-caption">Acesso do Condutor — Tabela usuario_frota</p>
+            <div class="login-card-top">
+                <div class="login-card-logo-box">{logo_html}</div>
+                <h1 class="login-card-title">Controle de Frotas</h1>
+                <p class="login-card-subtitle">Portal Mobile do Condutor</p>
             </div>
             """,
             unsafe_allow_html=True,
