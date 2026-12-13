@@ -25,7 +25,7 @@ def agora_brasil() -> datetime:
 
 
 # =========================================================================
-# CONFIGURAÇÃO DA PÁGINA STREAMLIT (MOBILE-FIRST SEM BORDAS)
+# CONFIGURAÇÃO DA PÁGINA STREAMLIT (TEMA CLARO COM BORDAS - PADRÃO MOBILE)
 # =========================================================================
 st.set_page_config(
     page_title="Controle de Uso - Frota",
@@ -36,20 +36,162 @@ st.set_page_config(
 
 st.markdown("""
     <style>
-        #MainMenu, header, footer, [data-testid="stToolbar"], [data-testid="stDecoration"] {
+        :root {
+            color-scheme: light;
+        }
+
+        #MainMenu, header, footer, [data-testid="stToolbar"], [data-testid="stDecoration"],
+        [data-testid="stHeader"], [data-testid="stSidebar"], [data-testid="stSidebarCollapsedControl"] {
             display: none !important;
+            visibility: hidden !important;
         }
+
+        html, body, .stApp, [data-testid="stAppViewContainer"], [data-testid="stAppViewContainer"] > .main {
+            background-color: #f1f5f9 !important;
+            color: #0f172a !important;
+            font-family: 'Inter', system-ui, -apple-system, BlinkMacSystemFont, sans-serif !important;
+        }
+
         .block-container {
-            padding: 0 !important;
+            padding: 1rem 0.75rem 2rem 0.75rem !important;
             max-width: 100% !important;
-            margin: 0 !important;
+            margin: 0 auto !important;
         }
+
+        /* Card de Login com bordas e sombra no mesmo estilo do mobile_frota.html */
+        [data-testid="stForm"] {
+            background-color: #ffffff !important;
+            border: 1px solid #e2e8f0 !important;
+            border-radius: 24px !important;
+            padding: 1.5rem !important;
+            box-shadow: 0 20px 25px -5px rgba(15, 23, 42, 0.08), 0 8px 10px -6px rgba(15, 23, 42, 0.04) !important;
+        }
+
+        .login-card-shell {
+            max-width: 448px;
+            margin: 1.5rem auto;
+            background-color: #ffffff;
+            border: 1px solid #e2e8f0;
+            border-radius: 24px;
+            padding: 1.75rem 1.5rem;
+            box-shadow: 0 20px 25px -5px rgba(15, 23, 42, 0.08), 0 8px 10px -6px rgba(15, 23, 42, 0.04);
+        }
+
+        .login-logo-box {
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            padding: 8px;
+            height: 68px;
+            min-width: 68px;
+            background-color: #ffffff;
+            border: 1px solid #e2e8f0;
+            border-radius: 16px;
+            box-shadow: 0 1px 2px 0 rgba(15, 23, 42, 0.05);
+            margin: 0 auto 10px auto;
+        }
+
+        .login-title {
+            font-size: 1.25rem;
+            font-weight: 900;
+            color: #0f172a;
+            margin: 0;
+            text-align: center;
+            letter-spacing: -0.025em;
+        }
+
+        .login-subtitle {
+            font-size: 0.75rem;
+            color: #64748b;
+            margin: 4px 0 0 0;
+            text-align: center;
+            font-weight: 500;
+        }
+
+        /* Labels e textos em tema claro */
+        [data-testid="stForm"] label p,
+        [data-testid="stForm"] .stWidgetLabel p {
+            color: #334155 !important;
+            font-size: 0.75rem !important;
+            font-weight: 700 !important;
+            margin-bottom: 6px !important;
+        }
+
+        /* Campos de input brancos com borda visível */
+        [data-testid="stForm"] div[data-baseweb="input"],
+        [data-testid="stForm"] div[data-baseweb="base-input"],
+        [data-testid="stForm"] div[data-baseweb="input"] > div {
+            background-color: #ffffff !important;
+            border-radius: 16px !important;
+            color: #0f172a !important;
+        }
+
+        [data-testid="stForm"] div[data-baseweb="input"] {
+            border: 1px solid #cbd5e1 !important;
+        }
+
+        [data-testid="stForm"] div[data-baseweb="input"]:focus-within {
+            border-color: #0284c7 !important;
+            box-shadow: 0 0 0 2px rgba(2, 132, 199, 0.25) !important;
+        }
+
+        [data-testid="stForm"] input {
+            background-color: #ffffff !important;
+            color: #0f172a !important;
+            -webkit-text-fill-color: #0f172a !important;
+            font-size: 0.95rem !important;
+            font-weight: 500 !important;
+            padding: 10px 14px !important;
+        }
+
+        [data-testid="stForm"] input::placeholder {
+            color: #94a3b8 !important;
+            -webkit-text-fill-color: #94a3b8 !important;
+            opacity: 1 !important;
+        }
+
+        /* Botão principal no padrão sky-600 do mobile_frota.html */
+        [data-testid="stForm"] div[data-testid="stFormSubmitButton"] > button {
+            background-color: #0284c7 !important;
+            background-image: none !important;
+            color: #ffffff !important;
+            -webkit-text-fill-color: #ffffff !important;
+            border: 1px solid #0369a1 !important;
+            border-radius: 16px !important;
+            height: 48px !important;
+            min-height: 48px !important;
+            font-size: 0.875rem !important;
+            font-weight: 700 !important;
+            box-shadow: 0 10px 15px -3px rgba(2, 132, 199, 0.25), 0 4px 6px -4px rgba(2, 132, 199, 0.25) !important;
+            transition: all 0.15s ease !important;
+            margin-top: 8px !important;
+        }
+
+        [data-testid="stForm"] div[data-testid="stFormSubmitButton"] > button:hover {
+            background-color: #0369a1 !important;
+            border-color: #075985 !important;
+        }
+
+        [data-testid="stForm"] div[data-testid="stFormSubmitButton"] > button p,
+        [data-testid="stForm"] div[data-testid="stFormSubmitButton"] > button span {
+            color: #ffffff !important;
+            -webkit-text-fill-color: #ffffff !important;
+        }
+
+        /* Quando logado, remove padding/borda externa para o componente mobile ocupar a tela toda */
+        .app-logado-mode .block-container {
+            padding: 0 !important;
+            margin: 0 !important;
+            max-width: 100% !important;
+        }
+
         iframe:not([height="0"]) {
             border: none !important;
             width: 100% !important;
             min-height: 100vh !important;
             display: block !important;
         }
+
         iframe[height="0"] {
             display: none !important;
             height: 0 !important;
@@ -65,17 +207,16 @@ DATABASE_URL = "postgresql://postgres.asptoykwjnpxwvnixslw:napoleao140205@aws-1-
 ARQUIVO_HTML_ORIGEM = None
 for caminho_teste in [
     BASE_DIR / "frontend" / "mobile_frota.html",
-    BASE_DIR / "templates" / "mobile_frota.html",
+    Path.cwd() / "frontend" / "mobile_frota.html",
     BASE_DIR / "mobile_frota.html",
-    BASE_DIR / "frontend" / "index.html",
-    BASE_DIR / "index.html",
+    Path.cwd() / "mobile_frota.html",
 ]:
     if caminho_teste.is_file():
         ARQUIVO_HTML_ORIGEM = caminho_teste
         break
 
 if ARQUIVO_HTML_ORIGEM is None:
-    st.error("Erro crítico: mobile_frota.html não encontrado no repositório.")
+    st.error("Erro crítico: frontend/mobile_frota.html não encontrado no repositório.")
     st.stop()
 
 
@@ -127,56 +268,31 @@ def limpar_placa(placa: Any) -> str:
     return re.sub(r"[^A-Za-z0-9]", "", str(placa or "")).upper()
 
 
-def normalizar_linha_usuario(row: Dict[str, Any]) -> Dict[str, Any]:
-    mapa = {str(k).strip().lower(): v for k, v in (row or {}).items()}
-    usr_val = str(mapa.get("usuario") or mapa.get("login") or "").strip().lower()
-    sen_val = str(mapa.get("senha") or mapa.get("password") or "").strip()
-    nome_val = str(mapa.get("nome") or usr_val or "Condutor").strip()
-    acesso_val = str(mapa.get("acesso") or mapa.get("nivel_acesso") or "Geral").strip()
-    return {
-        "id": mapa.get("id"),
-        "nome": nome_val,
-        "usuario": usr_val,
-        "senha": sen_val,
-        "acesso": acesso_val
-    }
+def validar_credenciais_usuario_frota(usuario_digitado: str, senha_digitada: str) -> Optional[Dict[str, Any]]:
+    """Valida exatamente o que foi digitado nos campos contra a tabela usuario_frota."""
+    u_input = str(usuario_digitado or "").strip().lower()
+    s_input = str(senha_digitada or "").strip()
 
-
-def buscar_usuarios_frota(cur) -> list:
-    cur.execute("SELECT * FROM usuario_frota ORDER BY 1 ASC")
-    rows = cur.fetchall() or []
-    return [normalizar_linha_usuario(dict(u)) for u in rows]
-
-
-def autenticar_usuario_no_banco(usuario_in: str, senha_in: str) -> Dict[str, Any]:
-    u_limpo = str(usuario_in or "").strip().lower()
-    s_limpa = str(senha_in or "").strip()
-
-    if not u_limpo or not s_limpa:
-        return {"ok": False, "message": "Informe o usuário e a senha."}
+    if not u_input or not s_input:
+        return None
 
     with get_db_connection(autocommit=True) as conn:
         with conn.cursor() as cur:
-            usuarios = buscar_usuarios_frota(cur)
+            cur.execute("SELECT * FROM usuario_frota")
+            rows = cur.fetchall() or []
 
-    if not usuarios:
-        return {"ok": False, "message": "Nenhum registro encontrado na tabela usuario_frota."}
-
-    for u in usuarios:
-        u_db = str(u.get("usuario") or "").strip().lower()
-        s_db = str(u.get("senha") or "").strip()
-        if u_db == u_limpo and (s_db == s_limpa or s_db.lower() == s_limpa.lower()):
+    for row in rows:
+        mapa = {str(k).strip().lower(): v for k, v in dict(row).items()}
+        u_db = str(mapa.get("usuario") or mapa.get("login") or "").strip().lower()
+        s_db = str(mapa.get("senha") or mapa.get("password") or "").strip()
+        if u_db == u_input and s_db == s_input:
             return {
-                "ok": True,
-                "user": {
-                    "id": u.get("id"),
-                    "nome": u.get("nome") or u_db,
-                    "usuario": u_db,
-                    "acesso": u.get("acesso") or "Geral"
-                }
+                "id": mapa.get("id"),
+                "nome": str(mapa.get("nome") or u_db).strip(),
+                "usuario": u_db,
+                "acesso": str(mapa.get("acesso") or mapa.get("nivel_acesso") or "Geral").strip()
             }
-
-    return {"ok": False, "message": "Usuário ou senha incorretos na tabela usuario_frota!"}
+    return None
 
 
 def serializar_viagem(row: Dict[str, Any]) -> Dict[str, Any]:
@@ -232,15 +348,12 @@ def gerar_proximo_rv_postgres(cur, placa: str, ano_str: str) -> str:
 
 
 def carregar_estado_frota() -> Dict[str, Any]:
-    usuarios = []
     frota = []
     viagens_abertas = []
     ultimas_viagens = []
 
     with get_db_connection(autocommit=True) as conn:
         with conn.cursor() as cur:
-            usuarios = buscar_usuarios_frota(cur)
-
             cur.execute("""
                 SELECT id,
                        COALESCE(placa::text, '') AS placa,
@@ -297,7 +410,6 @@ def carregar_estado_frota() -> Dict[str, Any]:
 
     agora = agora_brasil()
     return {
-        "usuarios": usuarios,
         "frota": frota,
         "viagens_abertas": viagens_abertas,
         "ultimas_viagens": ultimas_viagens,
@@ -310,9 +422,6 @@ def carregar_estado_frota() -> Dict[str, Any]:
 def processar_acao_mobile(payload: Dict[str, Any]) -> Dict[str, Any]:
     payload = payload or {}
     acao = str(payload.get("acao") or "").strip().lower()
-
-    if acao == "logout":
-        return {"status": "logout"}
 
     if acao == "sync":
         try:
@@ -478,31 +587,45 @@ def processar_acao_mobile(payload: Dict[str, Any]) -> Dict[str, Any]:
 
 
 def renderizar_tela_login_nativa():
-    col_e, col_c, col_d = st.columns([1, 2.2, 1])
+    col_e, col_c, col_d = st.columns([1, 1.35, 1])
     with col_c:
-        st.markdown("<br>", unsafe_allow_html=True)
+        st.markdown('<div class="login-card-shell">', unsafe_allow_html=True)
         if LOGO_DATA_URI:
-            st.image(LOGO_DATA_URI, width=140)
-        st.markdown("### 🚗 Controle de Frotas")
-        st.caption("Acesso do Condutor — Tabela usuario_frota")
+            st.markdown(
+                f'<div style="text-align:center;"><div class="login-logo-box">'
+                f'<img src="{LOGO_DATA_URI}" alt="Logotipo" style="max-height:50px;width:auto;object-fit:contain;">'
+                f'</div></div>',
+                unsafe_allow_html=True
+            )
+        else:
+            st.markdown(
+                '<div style="text-align:center;"><div class="login-logo-box">'
+                '<span style="font-size:1.5rem;font-weight:900;">🚗</span>'
+                '</div></div>',
+                unsafe_allow_html=True
+            )
+
+        st.markdown('<h1 class="login-title">Controle de Frotas</h1>', unsafe_allow_html=True)
+        st.markdown('<p class="login-subtitle">Portal Mobile do Condutor</p>', unsafe_allow_html=True)
+        st.markdown('</div>', unsafe_allow_html=True)
 
         with st.form("form_login_usuario_frota", clear_on_submit=False):
-            usuario_inp = st.text_input("Usuário", placeholder="Digite seu usuário")
-            senha_inp = st.text_input("Senha", type="password", placeholder="Digite sua senha")
+            usuario_inp = st.text_input("Usuário *", placeholder="Digite seu usuário")
+            senha_inp = st.text_input("Senha *", type="password", placeholder="Digite sua senha")
             entrar_btn = st.form_submit_button("Entrar no Sistema", use_container_width=True)
 
             if entrar_btn:
                 try:
-                    auth = autenticar_usuario_no_banco(usuario_inp, senha_inp)
+                    user_validado = validar_credenciais_usuario_frota(usuario_inp, senha_inp)
                 except Exception as err:
                     st.error(f"Erro ao conectar na tabela usuario_frota: {err}")
                     return
 
-                if auth.get("ok") and auth.get("user"):
-                    st.session_state["usuario_autenticado"] = auth["user"]
+                if user_validado:
+                    st.session_state["usuario_autenticado"] = user_validado
                     st.rerun()
                 else:
-                    st.error(auth.get("message") or "Usuário ou senha incorretos na tabela usuario_frota!")
+                    st.error("Usuário ou senha incorretos.")
 
 
 def main():
@@ -513,6 +636,8 @@ def main():
     if not usuario_atual:
         renderizar_tela_login_nativa()
         return
+
+    st.markdown('<div class="app-logado-mode">', unsafe_allow_html=True)
 
     if "mobile_frota_state" not in st.session_state:
         try:
@@ -525,6 +650,7 @@ def main():
         except Exception:
             st.error("Erro ao conectar no banco de dados Supabase:")
             st.code(traceback.format_exc())
+            st.markdown("</div>", unsafe_allow_html=True)
             return
 
     state = st.session_state["mobile_frota_state"]
@@ -585,6 +711,8 @@ def main():
                     height=0,
                     width=0,
                 )
+
+    st.markdown("</div>", unsafe_allow_html=True)
 
 
 if __name__ == "__main__":
