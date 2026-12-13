@@ -40,7 +40,7 @@ st.markdown("""
             display: none !important;
         }
         .block-container {
-            padding: 18px 14px !important;
+            padding: 16px 14px !important;
             max-width: 100% !important;
             margin: 0 auto !important;
         }
@@ -56,28 +56,25 @@ st.markdown("""
             min-height: 0 !important;
         }
 
-        /* Fundo cinza claro e card principal branco com bordas arredondadas */
+        /* Fundo cinza claro e único card principal no formulário */
         .stApp, [data-testid="stAppViewContainer"] {
             background-color: #e2e8f0 !important;
         }
-        [data-testid="stVerticalBlockBorderWrapper"],
-        [data-testid="stVerticalBlockBorderWrapper"] > div,
-        [data-testid="stVerticalBlockBorderWrapper"] > div > div[data-testid="stVerticalBlock"] {
-            background-color: #ffffff !important;
-            background: #ffffff !important;
-        }
         [data-testid="stVerticalBlockBorderWrapper"] {
+            display: none !important;
+        }
+        [data-testid="stForm"] {
+            max-width: 390px !important;
+            width: 100% !important;
+            margin: 16px auto !important;
+            padding: 20px 22px !important;
+            background-color: #ffffff !important;
             border: 1px solid #cbd5e1 !important;
             border-radius: 20px !important;
-            padding: 20px 22px !important;
-            box-shadow: 0 12px 28px rgba(15, 23, 42, 0.12) !important;
+            box-shadow: 0 12px 28px rgba(15, 23, 42, 0.14) !important;
         }
-        [data-testid="stForm"],
         [data-testid="stForm"] > div {
             background-color: #ffffff !important;
-            background: #ffffff !important;
-            border: none !important;
-            box-shadow: none !important;
         }
         div[data-baseweb="input"],
         div[data-baseweb="base-input"] {
@@ -489,36 +486,32 @@ def processar_acao_mobile(payload: Dict[str, Any]) -> Dict[str, Any]:
 
 
 def renderizar_tela_login_nativa():
-    _, col_centro, _ = st.columns([1, 1.35, 1])
-    with col_centro:
-        with st.container(border=True):
-            if LOGO_DATA_URI:
-                st.markdown(
-                    f'<div style="text-align:center;margin-bottom:8px;background:#ffffff;"><img src="{LOGO_DATA_URI}" style="max-height:52px;width:auto;display:inline-block;" /></div>',
-                    unsafe_allow_html=True
-                )
+    with st.form("form_login_usuario_frota", clear_on_submit=False):
+        if LOGO_DATA_URI:
             st.markdown(
-                '<div style="text-align:center;margin-bottom:12px;background:#ffffff;"><h3 style="margin:0;color:#0f172a;">Controle de Frotas</h3><p style="margin:2px 0 0 0;font-size:12px;color:#64748b;">Acesso do Condutor</p></div>',
+                f'<div style="text-align:center;margin-bottom:8px;"><img src="{LOGO_DATA_URI}" style="max-height:52px;width:auto;display:inline-block;" /></div>',
                 unsafe_allow_html=True
             )
+        st.markdown(
+            '<div style="text-align:center;margin-bottom:12px;"><h3 style="margin:0;color:#0f172a;">Controle de Frotas</h3><p style="margin:2px 0 0 0;font-size:12px;color:#64748b;">Acesso do Condutor</p></div>',
+            unsafe_allow_html=True
+        )
+        usuario_inp = st.text_input("Usuário", placeholder="Digite seu usuário")
+        senha_inp = st.text_input("Senha", type="password", placeholder="Digite sua senha")
+        entrar_btn = st.form_submit_button("Entrar no Sistema", use_container_width=True)
 
-            with st.form("form_login_usuario_frota", clear_on_submit=False):
-                usuario_inp = st.text_input("Usuário", placeholder="Digite seu usuário")
-                senha_inp = st.text_input("Senha", type="password", placeholder="Digite sua senha")
-                entrar_btn = st.form_submit_button("Entrar no Sistema", use_container_width=True)
+        if entrar_btn:
+            try:
+                user_validado = validar_credenciais_usuario_frota(usuario_inp, senha_inp)
+            except Exception as err:
+                st.error(f"Erro ao conectar na tabela usuario_frota: {err}")
+                return
 
-                if entrar_btn:
-                    try:
-                        user_validado = validar_credenciais_usuario_frota(usuario_inp, senha_inp)
-                    except Exception as err:
-                        st.error(f"Erro ao conectar na tabela usuario_frota: {err}")
-                        return
-
-                    if user_validado:
-                        st.session_state["usuario_autenticado"] = user_validado
-                        st.rerun()
-                    else:
-                        st.error("Usuário ou senha inválidos.")
+            if user_validado:
+                st.session_state["usuario_autenticado"] = user_validado
+                st.rerun()
+            else:
+                st.error("Usuário ou senha inválidos.")
 
 
 def main():
