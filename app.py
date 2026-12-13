@@ -25,7 +25,7 @@ def agora_brasil() -> datetime:
 
 
 # =========================================================================
-# CONFIGURAÇÃO DA PÁGINA STREAMLIT (MOBILE-FIRST + TEMA CLARO)
+# CONFIGURAÇÃO DA PÁGINA STREAMLIT (TEMA CLARO + MOBILE-FIRST)
 # =========================================================================
 st.set_page_config(
     page_title="Controle de Uso - Frota",
@@ -49,18 +49,23 @@ st.markdown("""
             display: none !important;
         }
 
-        html, body, .stApp, [data-testid="stAppViewContainer"] {
+        html, body, .stApp, [data-testid="stAppViewContainer"],
+        [data-testid="stAppViewContainer"] > .main {
             font-family: 'Inter', system-ui, -apple-system, sans-serif !important;
             background-color: #f1f5f9 !important;
+            background-image: none !important;
             color: #0f172a !important;
             margin: 0 !important;
             padding: 0 !important;
         }
 
-        .block-container {
+        body.frota-logado .block-container {
             padding: 0 !important;
             max-width: 100% !important;
             margin: 0 !important;
+            background: transparent !important;
+            border: none !important;
+            box-shadow: none !important;
         }
 
         iframe:not([height="0"]) {
@@ -76,34 +81,31 @@ st.markdown("""
         }
 
         /* =====================================================================
-           LOGIN EM CARD ÚNICO CENTRALIZADO COM BORDAS (TEMA CLARO)
+           CARD ÚNICO CENTRALIZADO DE LOGIN — MESMO ESTILO DO DASHBOARD
            ===================================================================== */
-        .frota-login-shell {
-            min-height: 100vh;
-            width: 100%;
-            background-color: #f1f5f9;
+        .frota-login-container {
+            min-height: 92vh;
             display: flex;
             align-items: center;
             justify-content: center;
-            padding: 20px 14px;
-            box-sizing: border-box;
+            padding: 16px;
+            background-color: #f1f5f9;
         }
 
-        .frota-login-shell [data-testid="stVerticalBlockBorderWrapper"] {
+        .frota-login-container [data-testid="stVerticalBlockBorderWrapper"] {
+            max-width: 448px !important;
             width: 100% !important;
-            max-width: 440px !important;
             margin: 0 auto !important;
             background-color: #ffffff !important;
-            border: 1px solid #cbd5e1 !important;
+            border: 1px solid #e2e8f0 !important;
             border-radius: 24px !important;
             box-shadow: 0 20px 25px -5px rgba(15, 23, 42, 0.08), 0 8px 10px -6px rgba(15, 23, 42, 0.04) !important;
-            padding: 28px 26px !important;
-            box-sizing: border-box !important;
+            padding: 24px 28px !important;
         }
 
         .frota-login-header {
             text-align: center;
-            margin-bottom: 18px;
+            margin-bottom: 14px;
         }
 
         .frota-login-logo-box {
@@ -117,7 +119,7 @@ st.markdown("""
             box-shadow: 0 1px 2px rgba(15, 23, 42, 0.05);
             height: 68px;
             min-width: 68px;
-            margin-bottom: 10px;
+            margin: 0 auto 10px auto;
         }
 
         .frota-login-logo-box img {
@@ -153,36 +155,35 @@ st.markdown("""
             margin: 4px 0 0 0;
         }
 
-        .frota-login-shell [data-testid="stForm"] {
+        .frota-login-container [data-testid="stForm"] {
             background-color: #ffffff !important;
             border: none !important;
             padding: 0 !important;
-            margin: 0 !important;
             box-shadow: none !important;
         }
 
-        .frota-login-shell label p,
-        .frota-login-shell .stWidgetLabel p {
+        .frota-login-container label p,
+        .frota-login-container .stWidgetLabel p {
             font-size: 12px !important;
             font-weight: 700 !important;
             color: #334155 !important;
             margin-bottom: 6px !important;
         }
 
-        .frota-login-shell div[data-baseweb="input"],
-        .frota-login-shell div[data-baseweb="base-input"] {
+        .frota-login-container div[data-baseweb="input"],
+        .frota-login-container div[data-baseweb="base-input"] {
             background-color: #ffffff !important;
             border: 1px solid #cbd5e1 !important;
-            border-radius: 14px !important;
+            border-radius: 16px !important;
             box-shadow: none !important;
         }
 
-        .frota-login-shell div[data-baseweb="input"]:focus-within {
+        .frota-login-container div[data-baseweb="input"]:focus-within {
             border-color: #0284c7 !important;
-            box-shadow: 0 0 0 2px rgba(2, 132, 199, 0.22) !important;
+            box-shadow: 0 0 0 2px rgba(2, 132, 199, 0.25) !important;
         }
 
-        .frota-login-shell input {
+        .frota-login-container input {
             background-color: #ffffff !important;
             color: #0f172a !important;
             -webkit-text-fill-color: #0f172a !important;
@@ -191,20 +192,20 @@ st.markdown("""
             padding: 10px 14px !important;
         }
 
-        .frota-login-shell input::placeholder {
+        .frota-login-container input::placeholder {
             color: #94a3b8 !important;
             -webkit-text-fill-color: #94a3b8 !important;
             opacity: 1 !important;
         }
 
-        .frota-login-shell div[data-testid="stFormSubmitButton"] > button {
+        .frota-login-container div[data-testid="stFormSubmitButton"] > button {
             width: 100% !important;
             background-color: #0284c7 !important;
             background-image: none !important;
             color: #ffffff !important;
             -webkit-text-fill-color: #ffffff !important;
             border: none !important;
-            border-radius: 14px !important;
+            border-radius: 16px !important;
             padding: 12px 16px !important;
             font-size: 14px !important;
             font-weight: 700 !important;
@@ -213,7 +214,7 @@ st.markdown("""
             cursor: pointer !important;
         }
 
-        .frota-login-shell div[data-testid="stFormSubmitButton"] > button:hover {
+        .frota-login-container div[data-testid="stFormSubmitButton"] > button:hover {
             background-color: #0369a1 !important;
         }
     </style>
@@ -608,7 +609,7 @@ def processar_acao_mobile(payload: Dict[str, Any]) -> Dict[str, Any]:
 
 
 def renderizar_tela_login_nativa():
-    st.markdown('<div class="frota-login-shell">', unsafe_allow_html=True)
+    st.markdown('<div class="frota-login-container">', unsafe_allow_html=True)
     with st.container(border=True):
         if LOGO_DATA_URI:
             logo_html = f'<img src="{LOGO_DATA_URI}" alt="Logotipo">'
@@ -636,7 +637,6 @@ def renderizar_tela_login_nativa():
                     user_validado = validar_credenciais_usuario_frota(usuario_inp, senha_inp)
                 except Exception as err:
                     st.error(f"Erro ao conectar na tabela usuario_frota: {err}")
-                    st.markdown("</div>", unsafe_allow_html=True)
                     return
 
                 if user_validado:
@@ -656,6 +656,16 @@ def main():
     if not usuario_atual:
         renderizar_tela_login_nativa()
         return
+
+    components.html(
+        """
+        <script>
+          try { window.parent.document.body.classList.add('frota-logado'); } catch (e) {}
+        </script>
+        """,
+        height=0,
+        width=0,
+    )
 
     if "mobile_frota_state" not in st.session_state:
         try:
@@ -696,6 +706,15 @@ def main():
             if str(payload.get("acao") or "").strip().lower() == "logout":
                 st.session_state["usuario_autenticado"] = None
                 st.session_state.pop("mobile_frota_state", None)
+                components.html(
+                    """
+                    <script>
+                      try { window.parent.document.body.classList.remove('frota-logado'); } catch (e) {}
+                    </script>
+                    """,
+                    height=0,
+                    width=0,
+                )
                 st.rerun()
                 return
 
