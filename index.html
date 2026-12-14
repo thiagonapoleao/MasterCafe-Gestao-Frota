@@ -1,0 +1,3599 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+
+<head>
+  <meta charset="UTF-8">
+  <meta http-equiv="Content-Type" content="text/html; charset=UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>dashbord_frota - Gestão de Frotas</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script src="https://unpkg.com/lucide@latest"></script>
+  <script>
+    window.__stPendingRequests = {};
+    window.__stInitialDataLoaded = false;
+
+    function sendStreamlitMessage(type, data) {
+      window.parent.postMessage(Object.assign({ isStreamlitMessage: true, type: type }, data), "*");
+    }
+
+    function setStreamlitFrameHeight() {
+      const h = Math.max(document.documentElement.scrollHeight, document.body.scrollHeight, 850);
+      sendStreamlitMessage("streamlit:setFrameHeight", { height: h });
+    }
+
+    function chamarBackendStreamlit(endpoint, payload = {}) {
+      return new Promise((resolve, reject) => {
+        const requestId = "req_" + Date.now() + "_" + Math.random().toString(36).substring(2, 9);
+        window.__stPendingRequests[requestId] = { resolve, reject };
+        sendStreamlitMessage("streamlit:setComponentValue", {
+          value: {
+            request_id: requestId,
+            endpoint: endpoint,
+            payload: payload
+          }
+        });
+      });
+    }
+
+    const _originalFetch = window.fetch.bind(window);
+    window.fetch = async function(resource, options = {}) {
+      const url = typeof resource === "string" ? resource : (resource && resource.url ? resource.url : "");
+      if (url.startsWith("/api/action") || url.startsWith("/api/sync")) {
+        const endpoint = url.startsWith("/api/sync") ? "/api/sync" : "/api/action";
+        let payload = {};
+        if (options && options.body) {
+          if (options.body instanceof Blob) {
+            const txt = await options.body.text();
+            payload = txt ? JSON.parse(txt) : {};
+          } else if (typeof options.body === "string") {
+            payload = JSON.parse(options.body);
+          } else {
+            payload = options.body;
+          }
+        }
+        const data = await chamarBackendStreamlit(endpoint, payload);
+        const ok = data && data.status !== "error";
+        const jsonStr = JSON.stringify(data);
+        return new Response(jsonStr, {
+          status: ok ? 200 : 500,
+          statusText: ok ? "OK" : "Internal Server Error",
+          headers: { "Content-Type": "application/json; charset=utf-8" }
+        });
+      }
+      return _originalFetch(resource, options);
+    };
+
+    window.addEventListener("message", function(event) {
+      if (!event.data) return;
+
+      if (event.data.type === "dashbord_frota_sync_reply" && event.data.request_id) {
+        const reqId = event.data.request_id;
+        if (window.__stPendingRequests[reqId]) {
+          const resolver = window.__stPendingRequests[reqId];
+          delete window.__stPendingRequests[reqId];
+          resolver.resolve(event.data.data);
+        }
+        return;
+      }
+
+      if (event.data.type !== "streamlit:render") return;
+      const args = event.data.args || {};
+
+      if (args.api_response && args.api_response.request_id) {
+        const reqId = args.api_response.request_id;
+        if (window.__stPendingRequests[reqId]) {
+          const resolver = window.__stPendingRequests[reqId];
+          delete window.__stPendingRequests[reqId];
+          resolver.resolve(args.api_response.data);
+        }
+      }
+
+      if (!window.__stInitialDataLoaded && args.dados_dashbord_frota_b64) {
+        window.__stInitialDataLoaded = true;
+        if (typeof window.__inicializarAppComDadosStreamlit === "function") {
+          window.__inicializarAppComDadosStreamlit(args);
+        }
+      }
+      setTimeout(setStreamlitFrameHeight, 150);
+    });
+
+    window.addEventListener("load", function() {
+      sendStreamlitMessage("streamlit:componentReady", { apiVersion: 1 });
+      setStreamlitFrameHeight();
+      if (typeof ResizeObserver !== "undefined") {
+        const observer = new ResizeObserver(() => setStreamlitFrameHeight());
+        observer.observe(document.body);
+      }
+    });
+  </script>
+  <style>
+    body {
+      font-family: 'Inter', system-ui, -apple-system, sans-serif;
+      background-color: #f1f5f9;
+      color: #1e293b;
+      margin: 0;
+      padding: 0;
+    }
+
+    .kpi-card {
+      background-color: #ffffff;
+      border: 1px solid #e2e8f0;
+      transition: transform 0.15s ease, box-shadow 0.15s ease;
+    }
+
+    .kpi-card:hover {
+      transform: translateY(-1px);
+      box-shadow: 0 4px 6px -1px rgba(0, 0, 0, 0.05);
+    }
+
+    .nav-btn.active {
+      background-color: #0284c7;
+      color: #ffffff;
+      box-shadow: 0 2px 4px rgba(2, 132, 199, 0.25);
+    }
+
+    .nav-btn.inactive {
+      background-color: #ffffff;
+      color: #64748b;
+      border: 1px solid #e2e8f0;
+    }
+  </style>
+</head>
+
+<body class="bg-slate-100 min-h-screen">
+
+  <!-- MODAL 1: EDIÇÃO / FECHAMENTO DE VIAGEM -->
+  <div id="modalEditarViagem"
+    class="hidden fixed inset-0 z-50 bg-slate-900/60 backdrop-blur-sm flex items-start justify-center pt-4 sm:pt-6 px-4 pb-8 overflow-y-auto">
+    <div class="bg-white rounded-2xl p-5 sm:p-6 max-w-2xl w-full shadow-2xl border border-slate-200 space-y-4">
+      <div class="flex items-center justify-between pb-2.5 border-b border-slate-100">
+        <div class="flex items-center gap-2.5">
+          <div class="p-2 rounded-xl bg-sky-600 text-white shadow-sm">
+            <i data-lucide="edit-3" class="w-4 h-4"></i>
+          </div>
+          <div>
+            <h3 class="text-sm font-extrabold text-slate-900">Editar / Fechar Viagem</h3>
+            <p class="text-[11px] text-slate-500">Atualize os dados ou informe o retorno para encerrar a rota</p>
+          </div>
+        </div>
+        <button type="button" onclick="fecharModalEditarViagem()"
+          class="p-1.5 rounded-xl text-slate-400 hover:text-slate-700 hover:bg-slate-100 transition cursor-pointer">
+          <i data-lucide="x" class="w-4 h-4"></i>
+        </button>
+      </div>
+
+      <form id="formEditarViagem" onsubmit="salvarEdicaoViagem(event)" class="space-y-3">
+        <input type="hidden" id="editViagemId">
+
+        <div class="grid grid-cols-1 sm:grid-cols-3 gap-2.5 bg-slate-50 p-3 rounded-xl border border-slate-200">
+          <div>
+            <label class="block text-[10px] font-bold text-slate-600 mb-0.5">Placa *</label>
+            <input type="text" id="editViagemPlaca" required
+              class="w-full text-xs font-mono font-bold uppercase rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-slate-800">
+          </div>
+          <div>
+            <label class="block text-[10px] font-bold text-slate-600 mb-0.5">Veículo *</label>
+            <input type="text" id="editViagemVeiculo" required
+              class="w-full text-xs font-semibold rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-slate-800">
+          </div>
+          <div>
+            <label class="block text-[10px] font-bold text-slate-600 mb-0.5">Registro de Viagem</label>
+            <input type="text" id="editViagemRegistro"
+              class="w-full text-xs font-mono rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-slate-700">
+          </div>
+
+          <div class="sm:col-span-2">
+            <label class="block text-[10px] font-bold text-slate-600 mb-0.5">Condutor *</label>
+            <input type="text" id="editViagemCondutor" required
+              class="w-full text-xs font-semibold rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-slate-800">
+          </div>
+          <div>
+            <label class="block text-[10px] font-bold text-slate-600 mb-0.5">Destino *</label>
+            <input type="text" id="editViagemDestino" required
+              class="w-full text-xs rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-slate-800">
+          </div>
+        </div>
+
+        <div class="grid grid-cols-1 sm:grid-cols-3 gap-2.5 bg-sky-50/70 p-3 rounded-xl border border-sky-200">
+          <div>
+            <label class="block text-[10px] font-bold text-sky-900 mb-0.5">Data Inicial *</label>
+            <input type="date" id="editViagemDataIni" required onchange="recalcularMetricasViagemModal()"
+              class="w-full text-xs rounded-lg border border-sky-300 bg-white px-2.5 py-1.5 text-slate-800">
+          </div>
+          <div>
+            <label class="block text-[10px] font-bold text-sky-900 mb-0.5">Hora Inicial *</label>
+            <input type="time" id="editViagemHoraIni" required onchange="recalcularMetricasViagemModal()"
+              class="w-full text-xs rounded-lg border border-sky-300 bg-white px-2.5 py-1.5 text-slate-800">
+          </div>
+          <div>
+            <label class="block text-[10px] font-bold text-sky-900 mb-0.5">Km Inicial *</label>
+            <input type="number" step="0.1" id="editViagemKmIni" required oninput="recalcularMetricasViagemModal()"
+              class="w-full text-xs font-bold rounded-lg border border-sky-300 bg-white px-2.5 py-1.5 text-slate-800">
+          </div>
+        </div>
+
+        <div class="grid grid-cols-1 sm:grid-cols-3 gap-2.5 bg-emerald-50/70 p-3 rounded-xl border border-emerald-200">
+          <div>
+            <label class="block text-[10px] font-bold text-emerald-900 mb-0.5">Data Final (Fechamento)</label>
+            <input type="date" id="editViagemDataFim" onchange="recalcularMetricasViagemModal()"
+              class="w-full text-xs rounded-lg border border-emerald-300 bg-white px-2.5 py-1.5 text-slate-800">
+          </div>
+          <div>
+            <label class="block text-[10px] font-bold text-emerald-900 mb-0.5">Hora Final (Fechamento)</label>
+            <input type="time" id="editViagemHoraFim" onchange="recalcularMetricasViagemModal()"
+              class="w-full text-xs rounded-lg border border-emerald-300 bg-white px-2.5 py-1.5 text-slate-800">
+          </div>
+          <div>
+            <label class="block text-[10px] font-bold text-emerald-900 mb-0.5">Km Final (Fechamento)</label>
+            <input type="number" step="0.1" id="editViagemKmFim" placeholder="Informe p/ concluir"
+              oninput="recalcularMetricasViagemModal()"
+              class="w-full text-xs font-bold rounded-lg border border-emerald-300 bg-white px-2.5 py-1.5 text-emerald-900">
+          </div>
+
+          <div class="sm:col-span-2">
+            <label class="block text-[10px] font-bold text-slate-600 mb-0.5">KM Percorrido (Calculado)</label>
+            <input type="text" id="editViagemKmPercorrido" readonly
+              class="w-full text-xs font-mono font-bold rounded-lg border border-slate-300 bg-slate-100 px-2.5 py-1.5 text-slate-700">
+          </div>
+          <div>
+            <label class="block text-[10px] font-bold text-slate-600 mb-0.5">Tempo de Uso (Calculado)</label>
+            <input type="text" id="editViagemTempoUso" readonly
+              class="w-full text-xs font-mono font-bold rounded-lg border border-slate-300 bg-slate-100 px-2.5 py-1.5 text-slate-700">
+          </div>
+        </div>
+
+        <div class="flex items-center justify-end gap-2.5 pt-2 border-t border-slate-100">
+          <button type="button" onclick="fecharModalEditarViagem()"
+            class="px-3.5 py-1.5 rounded-xl border border-slate-300 bg-white text-xs font-semibold text-slate-600 hover:bg-slate-50 transition cursor-pointer">
+            Cancelar
+          </button>
+          <button type="submit" id="btnSalvarEdicaoViagem"
+            class="flex items-center gap-1.5 px-4 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold shadow-sm transition cursor-pointer">
+            <i data-lucide="check-circle" class="w-4 h-4"></i>
+            Salvar / Fechar Viagem
+          </button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- MODAL 2: CADASTRO E LISTAGEM DE POSTOS DE ABASTECIMENTO -->
+  <div id="modalPostosAbastecimento"
+    class="hidden fixed inset-0 z-50 bg-slate-900/60 backdrop-blur-sm flex items-start justify-center pt-4 sm:pt-6 px-4 pb-8 overflow-y-auto">
+    <div class="bg-white rounded-2xl p-5 sm:p-6 max-w-2xl w-full shadow-2xl border border-slate-200 space-y-4">
+      <div class="flex items-center justify-between pb-2.5 border-b border-slate-100">
+        <div class="flex items-center gap-2.5">
+          <div class="p-2 rounded-xl bg-amber-600 text-white shadow-sm">
+            <i data-lucide="map-pin" class="w-4 h-4"></i>
+          </div>
+          <div>
+            <h3 class="text-sm font-extrabold text-slate-900">Cadastro de Postos de Abastecimento</h3>
+            <p class="text-[11px] text-slate-500">Gerencie os postos disponíveis no lançamento de combustível</p>
+          </div>
+        </div>
+        <button type="button" onclick="fecharModalPostos()"
+          class="p-1.5 rounded-xl text-slate-400 hover:text-slate-700 hover:bg-slate-100 transition cursor-pointer">
+          <i data-lucide="x" class="w-4 h-4"></i>
+        </button>
+      </div>
+
+      <form id="formCadastroPosto" onsubmit="salvarPostoAbastecimento(event)"
+        class="grid grid-cols-1 sm:grid-cols-12 gap-2.5 bg-slate-50 p-3.5 rounded-xl border border-slate-200">
+        <div class="sm:col-span-5">
+          <label class="block text-[10px] font-bold text-slate-700 mb-0.5">Nome do Posto *</label>
+          <input type="text" id="postoNome" required placeholder="Ex: Posto Shell Centro..."
+            class="w-full text-xs rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-slate-800">
+        </div>
+        <div class="sm:col-span-4">
+          <label class="block text-[10px] font-bold text-slate-700 mb-0.5">Cidade / Região</label>
+          <input type="text" id="postoCidade" placeholder="Ex: Araraquara"
+            class="w-full text-xs rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-slate-800">
+        </div>
+        <div class="sm:col-span-3 flex items-end">
+          <button type="submit" id="btnSalvarPosto"
+            class="w-full py-1.5 px-3 rounded-lg bg-amber-600 hover:bg-amber-700 text-white text-xs font-bold transition flex items-center justify-center gap-1 cursor-pointer">
+            <i data-lucide="plus" class="w-3.5 h-3.5"></i>
+            Cadastrar
+          </button>
+        </div>
+        <div class="sm:col-span-12">
+          <label class="block text-[10px] font-bold text-slate-700 mb-0.5">Observação</label>
+          <input type="text" id="postoObservacao" placeholder="Bandeira, convênio ou referência..."
+            class="w-full text-xs rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-slate-800">
+        </div>
+      </form>
+
+      <div class="border border-slate-200 rounded-xl overflow-hidden max-h-64 overflow-y-auto">
+        <table class="w-full text-left border-collapse text-xs text-slate-600">
+          <thead class="bg-slate-50 text-slate-500 text-[10px] uppercase font-bold border-b border-slate-200 sticky top-0">
+            <tr>
+              <th class="py-2 px-3">Posto de Abastecimento</th>
+              <th class="py-2 px-3">Cidade</th>
+              <th class="py-2 px-3">Observação</th>
+              <th class="py-2 px-3 text-right">Ação</th>
+            </tr>
+          </thead>
+          <tbody id="tbodyPostosModal" class="divide-y divide-slate-100"></tbody>
+        </table>
+      </div>
+    </div>
+  </div>
+
+  <!-- TELA INICIAL DE LOGIN -->
+  <div id="systemLoginScreen" class="w-full flex justify-center pt-8 sm:pt-12 px-4 pb-12">
+    <div class="max-w-md w-full bg-white p-7 sm:p-9 rounded-3xl border border-slate-200 shadow-2xl space-y-5">
+      <div class="text-center space-y-2.5">
+        <div
+          class="inline-flex items-center justify-center p-2 bg-white rounded-2xl border border-slate-200 shadow-sm mx-auto overflow-hidden"
+          style="height: 60px; min-width: 60px;">
+          <img id="loginLogoImg" alt="Logotipo" class="max-h-11 w-auto object-contain"
+            onload="this.classList.remove('hidden'); document.getElementById('loginFallbackIcon').classList.add('hidden');"
+            onerror="this.classList.add('hidden'); document.getElementById('loginFallbackIcon').classList.remove('hidden');">
+          <div id="loginFallbackIcon"
+            class="hidden w-11 h-11 bg-amber-700 text-white rounded-xl items-center justify-center font-black text-base">
+            🚚
+          </div>
+        </div>
+        <div>
+          <h2 class="text-xl font-black text-slate-900">Acesso ao Sistema</h2>
+          <p class="text-xs text-slate-500 mt-0.5">dashbord_frota — Gestão de Frotas</p>
+        </div>
+      </div>
+
+      <form id="globalLoginForm" accept-charset="UTF-8" onsubmit="realizarLoginGlobal(event)" class="space-y-3.5">
+        <div>
+          <label class="block text-xs font-bold text-slate-700 mb-1">Usuário para Login *</label>
+          <input type="text" id="globalLoginUser" placeholder="Digite seu usuário..." required
+            oninput="this.value = this.value.toLowerCase()"
+            class="w-full text-sm lowercase rounded-xl border border-slate-300 bg-slate-50 px-3.5 py-2.5 text-slate-800 focus:outline-none focus:ring-2 focus:ring-sky-500 font-medium">
+        </div>
+        <div>
+          <label class="block text-xs font-bold text-slate-700 mb-1">Senha *</label>
+          <input type="password" id="globalLoginPass" placeholder="••••••••" required
+            class="w-full text-sm rounded-xl border border-slate-300 bg-slate-50 px-3.5 py-2.5 text-slate-800 focus:outline-none focus:ring-2 focus:ring-sky-500">
+        </div>
+        <div id="globalLoginErro"
+          class="hidden p-2.5 rounded-xl bg-rose-50 border border-rose-200 text-rose-700 text-xs font-semibold flex items-center gap-2">
+          <i data-lucide="alert-circle" class="w-4 h-4 shrink-0"></i>
+          <span id="globalLoginErroMsg">Usuário ou senha incorretos!</span>
+        </div>
+        <button type="submit" id="btnEntrarSistema"
+          class="w-full py-2.5 px-4 rounded-xl bg-sky-600 hover:bg-sky-700 text-white font-bold text-xs shadow-lg shadow-sky-600/25 transition flex items-center justify-center gap-2 cursor-pointer">
+          <i data-lucide="log-in" class="w-4 h-4"></i>
+          Entrar no Sistema
+        </button>
+      </form>
+    </div>
+  </div>
+
+  <!-- CONTAINER DO SISTEMA LOGADO -->
+  <div id="systemAppContainer" class="hidden">
+    <header class="sticky top-0 z-40 bg-white/95 border-b border-slate-200 backdrop-blur-md px-4 sm:px-6 py-2.5">
+      <div class="max-w-7xl mx-auto flex flex-col lg:flex-row justify-between items-center gap-3">
+        <div class="flex items-center gap-3">
+          <div
+            class="flex items-center justify-center p-1 bg-white rounded-xl border border-slate-200 shadow-sm overflow-hidden"
+            style="height: 46px; min-width: 46px;">
+            <img id="headerLogoImg" alt="Logotipo" class="max-h-10 w-auto object-contain"
+              onload="this.classList.remove('hidden'); document.getElementById('headerFallbackIcon').classList.add('hidden');"
+              onerror="this.classList.add('hidden'); document.getElementById('headerFallbackIcon').classList.remove('hidden');">
+            <div id="headerFallbackIcon"
+              class="hidden w-9 h-9 bg-amber-700 text-white rounded-lg items-center justify-center font-black text-sm">
+              🚚
+            </div>
+          </div>
+          <div>
+            <h1 class="text-lg font-bold tracking-tight text-slate-900 leading-tight">
+              Gestão de Frotas
+            </h1>
+            <p class="text-[11px] text-slate-500">dashbord_frota · Controle de Uso, Abastecimentos & Manutenção · <span id="headerTotalRegistros">0</span> viagens</p>
+          </div>
+        </div>
+
+        <div class="flex items-center gap-2 flex-wrap justify-center">
+          <div class="flex items-center gap-1.5 bg-slate-100 p-1 rounded-2xl border border-slate-200 flex-wrap">
+            <button id="navDashboardFrotas" type="button"
+              class="nav-btn active flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-semibold transition cursor-pointer"
+              onclick="switchPage('dashboardFrotas')">
+              <i data-lucide="layout-dashboard" class="w-3.5 h-3.5"></i>
+              Dashboard
+            </button>
+            <button id="navDashboardVeiculos" type="button"
+              class="nav-btn inactive flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-semibold transition cursor-pointer"
+              onclick="switchPage('dashboardVeiculos')">
+              <i data-lucide="bar-chart-3" class="w-3.5 h-3.5"></i>
+              Dashboard Veiculos
+            </button>
+            <button id="navPesquisaViagens" type="button"
+              class="nav-btn inactive flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-semibold transition cursor-pointer"
+              onclick="switchPage('pesquisaViagens')">
+              <i data-lucide="search" class="w-3.5 h-3.5"></i>
+              Pesquisar Viagens
+            </button>
+            <button id="navCombustivel" type="button"
+              class="nav-btn inactive flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-semibold transition cursor-pointer"
+              onclick="switchPage('combustivel')">
+              <i data-lucide="fuel" class="w-3.5 h-3.5"></i>
+              Combustível
+            </button>
+            <button id="navManutencao" type="button"
+              class="nav-btn inactive flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-semibold transition cursor-pointer"
+              onclick="switchPage('manutencao')">
+              <i data-lucide="wrench" class="w-3.5 h-3.5"></i>
+              Manutenção de Veículos
+            </button>
+            <button id="navFrota" type="button"
+              class="nav-btn inactive flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-semibold transition cursor-pointer"
+              onclick="switchPage('frota')">
+              <i data-lucide="car" class="w-3.5 h-3.5"></i>
+              Frota
+            </button>
+            <button id="navUsuarios" type="button"
+              class="hidden nav-btn inactive flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-semibold transition cursor-pointer"
+              onclick="switchPage('usuarios')">
+              <i data-lucide="user-cog" class="w-3.5 h-3.5"></i>
+              Usuários
+            </button>
+            <button type="button" onclick="executarRefresh()" title="Recarregar do banco SQL"
+              class="inline-flex items-center px-2.5 py-1.5 rounded-xl text-xs font-semibold bg-emerald-50 text-emerald-800 border border-emerald-300 hover:bg-emerald-100 cursor-pointer transition">
+              <span class="w-2 h-2 rounded-full bg-emerald-500 mr-1.5 animate-pulse"></span> Sincronizar
+            </button>
+            <div
+              class="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl text-xs font-semibold bg-emerald-50 text-emerald-800 border border-emerald-300">
+              <span id="labelHeaderOperador" class="font-bold">Operador</span>
+              <span id="badgeHeaderNivelAcesso"
+                class="text-[10px] font-bold bg-white/80 text-emerald-800 px-1.5 py-0.5 rounded-md border border-emerald-200">Geral</span>
+            </div>
+            <button type="button" onclick="realizarLogoutGlobal()" title="Sair do Sistema"
+              class="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-xl text-xs font-semibold bg-rose-50 text-rose-800 border border-rose-300 hover:bg-rose-100 cursor-pointer transition">
+              <i data-lucide="log-out" class="w-3.5 h-3.5"></i> Sair
+            </button>
+          </div>
+        </div>
+      </div>
+    </header>
+    <main class="max-w-7xl mx-auto px-3 sm:px-6 py-3 sm:py-4 space-y-4">
+
+      <!-- ========================================================================= -->
+      <!-- PÁGINA 1: DASHBOARD GESTÃO DE FROTAS (COMPACTO)                           -->
+      <!-- ========================================================================= -->
+      <div id="pageDashboardFrotas" class="space-y-4">
+
+        <!-- 5 CARDS KPIS PRINCIPAIS -->
+        <section class="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-3">
+          <div class="kpi-card p-3 rounded-xl shadow-sm flex flex-col justify-between">
+            <div class="flex items-center justify-between">
+              <span class="text-[10px] font-bold text-slate-500 uppercase tracking-wider">Total de Viagens</span>
+              <span class="p-1 rounded-lg bg-sky-50 text-sky-600"><i data-lucide="route" class="w-3.5 h-3.5"></i></span>
+            </div>
+            <div class="mt-1.5">
+              <span id="kpiTotalViagens" class="text-xl font-black tracking-tight text-slate-800">0</span>
+              <p class="text-[10px] text-slate-400">Histórico acumulado</p>
+            </div>
+          </div>
+
+          <div class="kpi-card p-3 rounded-xl shadow-sm flex flex-col justify-between border-amber-300 bg-amber-50/30">
+            <div class="flex items-center justify-between">
+              <span class="text-[10px] font-bold text-amber-700 uppercase tracking-wider">Veículos em Aberto</span>
+              <span class="p-1 rounded-lg bg-amber-100 text-amber-700"><i data-lucide="navigation" class="w-3.5 h-3.5 animate-pulse"></i></span>
+            </div>
+            <div class="mt-1.5">
+              <span id="kpiVeiculosAbertos" class="text-xl font-black tracking-tight text-amber-700">0</span>
+              <p class="text-[10px] text-amber-600 font-medium">Em trânsito agora</p>
+            </div>
+          </div>
+
+          <div class="kpi-card p-3 rounded-xl shadow-sm flex flex-col justify-between border-emerald-200">
+            <div class="flex items-center justify-between">
+              <span class="text-[10px] font-bold text-emerald-700 uppercase tracking-wider">Km Total Rodado</span>
+              <span class="p-1 rounded-lg bg-emerald-50 text-emerald-600"><i data-lucide="gauge" class="w-3.5 h-3.5"></i></span>
+            </div>
+            <div class="mt-1.5">
+              <span id="kpiKmTotalRodado" class="text-xl font-black tracking-tight text-emerald-700">0 km</span>
+              <p class="text-[10px] text-slate-400">Viagens concluídas</p>
+            </div>
+          </div>
+
+          <div class="kpi-card p-3 rounded-xl shadow-sm flex flex-col justify-between border-indigo-200">
+            <div class="flex items-center justify-between">
+              <span class="text-[10px] font-bold text-indigo-700 uppercase tracking-wider">Média Km / Viagem</span>
+              <span class="p-1 rounded-lg bg-indigo-50 text-indigo-600"><i data-lucide="trending-up" class="w-3.5 h-3.5"></i></span>
+            </div>
+            <div class="mt-1.5">
+              <span id="kpiMediaKmViagem" class="text-xl font-black tracking-tight text-indigo-700">0 km</span>
+              <p class="text-[10px] text-slate-400">Média por percurso</p>
+            </div>
+          </div>
+
+          <div class="kpi-card p-3 rounded-xl shadow-sm flex flex-col justify-between border-cyan-200 col-span-2 sm:col-span-1">
+            <div class="flex items-center justify-between">
+              <span class="text-[10px] font-bold text-cyan-700 uppercase tracking-wider">Viagens Concluídas</span>
+              <span class="p-1 rounded-lg bg-cyan-50 text-cyan-600"><i data-lucide="check-circle-2" class="w-3.5 h-3.5"></i></span>
+            </div>
+            <div class="mt-1.5 flex items-baseline justify-between">
+              <div>
+                <span id="kpiViagensConcluidas" class="text-xl font-black tracking-tight text-slate-800">0</span>
+                <p class="text-[10px] text-slate-400">% de finalização</p>
+              </div>
+              <span id="kpiViagensConcluidasPct"
+                class="text-[11px] font-bold px-2 py-0.5 rounded-md bg-cyan-100 text-cyan-800">0%</span>
+            </div>
+          </div>
+        </section>
+
+        <!-- SEÇÃO: VEÍCULOS EM ABERTO (COMPACTO) -->
+        <section class="bg-white p-4 rounded-2xl border border-amber-200 shadow-sm space-y-3">
+          <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2 pb-2 border-b border-slate-100">
+            <div class="flex items-center gap-2.5">
+              <div class="p-1.5 rounded-lg bg-amber-100 text-amber-700">
+                <i data-lucide="truck" class="w-4 h-4"></i>
+              </div>
+              <div>
+                <h2 class="text-sm font-extrabold text-slate-900 flex items-center gap-2">
+                  Veículos em Aberto (Atualmente em Trânsito)
+                  <span id="badgeQtdEmTransito"
+                    class="text-[11px] font-bold px-2 py-0.5 rounded-full bg-amber-100 text-amber-800 border border-amber-300">
+                    0 em rota
+                  </span>
+                </h2>
+                <p class="text-[11px] text-slate-500">Rotas sem data/km final registrado. Clique em "Fechar / Editar" para encerrar.</p>
+              </div>
+            </div>
+          </div>
+
+          <div id="gridVeiculosEmAberto" class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-2.5">
+            <div class="col-span-full text-center py-5 text-slate-400 text-xs font-semibold">
+              Nenhum veículo em trânsito no momento.
+            </div>
+          </div>
+        </section>
+
+        <!-- SEÇÃO: CARROS UTILIZADOS NO DIA (COMPACTO) -->
+        <section class="bg-white p-4 rounded-2xl border border-slate-200 shadow-sm space-y-3">
+          <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2 pb-2 border-b border-slate-100">
+            <div class="flex items-center gap-2.5">
+              <div class="p-1.5 rounded-lg bg-sky-100 text-sky-700">
+                <i data-lucide="calendar-check" class="w-4 h-4"></i>
+              </div>
+              <div>
+                <h2 class="text-sm font-extrabold text-slate-900 flex items-center gap-2">
+                  Carros Utilizados no Dia
+                  <span id="badgeQtdCarrosDia"
+                    class="text-[11px] font-bold px-2 py-0.5 rounded-full bg-sky-50 text-sky-700 border border-sky-200">
+                    0 viagem(ns)
+                  </span>
+                </h2>
+                <p class="text-[11px] text-slate-500">Viagens iniciadas ou encerradas na data em foco</p>
+              </div>
+            </div>
+
+            <div class="flex items-center gap-2 flex-wrap">
+              <label class="text-[11px] font-bold text-slate-600">Data:</label>
+              <input type="date" id="filterDataCarrosDia" onchange="renderizarCardsCarrosNoDia()"
+                class="text-xs font-semibold rounded-lg border border-slate-300 bg-slate-50 px-2.5 py-1 text-slate-800 focus:outline-none focus:ring-2 focus:ring-sky-500">
+              <button type="button" onclick="focarDataHojeCarrosDia()"
+                class="px-2.5 py-1 rounded-lg bg-sky-50 hover:bg-sky-100 text-sky-700 border border-sky-200 text-xs font-bold transition cursor-pointer">
+                Hoje
+              </button>
+            </div>
+          </div>
+
+          <div id="gridCarrosUtilizadosDia" class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-2.5">
+            <div class="col-span-full text-center py-5 text-slate-400 text-xs font-semibold">
+              Nenhuma viagem registrada para a data selecionada.
+            </div>
+          </div>
+        </section>
+
+      </div>
+
+      <!-- ========================================================================= -->
+      <!-- PÁGINA 1B: DASHBOARD VEICULOS (MANUTENÇÃO, ALERTAS & RESUMOS)            -->
+      <!-- ========================================================================= -->
+      <div id="pageDashboardVeiculos" class="hidden space-y-4">
+
+        <!-- BARRA DE FILTRO DINÂMICO POR ANO E MÊS -->
+        <section class="bg-white p-4 rounded-2xl border border-slate-200 shadow-sm flex flex-col md:flex-row md:items-center justify-between gap-3">
+          <div class="flex items-center gap-2.5">
+            <div class="p-2 rounded-xl bg-sky-600 text-white">
+              <i data-lucide="bar-chart-3" class="w-4 h-4"></i>
+            </div>
+            <div>
+              <h2 class="text-base font-extrabold text-slate-900">Dashboard Veiculos</h2>
+              <p class="text-xs text-slate-500">Alertas preventivos por KM, resumos financeiros e consumo por período</p>
+            </div>
+          </div>
+
+          <div class="flex items-center gap-2 flex-wrap">
+            <label class="text-[11px] font-bold text-slate-600">Ano:</label>
+            <select id="filtroDashVeicAno" onchange="atualizarDashboardVeiculos()"
+              class="text-xs font-bold rounded-lg border border-slate-300 bg-slate-50 px-2.5 py-1.5 text-slate-800">
+            </select>
+
+            <label class="text-[11px] font-bold text-slate-600">Mês:</label>
+            <select id="filtroDashVeicMes" onchange="atualizarDashboardVeiculos()"
+              class="text-xs font-bold rounded-lg border border-slate-300 bg-slate-50 px-2.5 py-1.5 text-slate-800">
+              <option value="01">Janeiro</option>
+              <option value="02">Fevereiro</option>
+              <option value="03">Março</option>
+              <option value="04">Abril</option>
+              <option value="05">Maio</option>
+              <option value="06">Junho</option>
+              <option value="07">Julho</option>
+              <option value="08">Agosto</option>
+              <option value="09">Setembro</option>
+              <option value="10">Outubro</option>
+              <option value="11">Novembro</option>
+              <option value="12">Dezembro</option>
+            </select>
+
+            <button type="button" onclick="focarMesAnoAtualDashboardVeiculos()"
+              class="px-2.5 py-1.5 rounded-lg bg-sky-50 hover:bg-sky-100 text-sky-700 border border-sky-200 text-xs font-bold transition cursor-pointer">
+              Mês Atual
+            </button>
+          </div>
+        </section>
+
+        <!-- KPIS DO PERÍODO (MÊS/ANO EM FOCO) + INDICADORES GERAIS -->
+        <section class="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-3">
+          <div class="kpi-card p-3 rounded-xl shadow-sm flex flex-col justify-between border-amber-200">
+            <div class="flex items-center justify-between">
+              <span class="text-[10px] font-bold text-amber-700 uppercase tracking-wider">Combustível (Mês/Ano)</span>
+              <span class="p-1 rounded-lg bg-amber-50 text-amber-600"><i data-lucide="fuel" class="w-3.5 h-3.5"></i></span>
+            </div>
+            <div class="mt-1.5">
+              <span id="dvKpiValorCombMes" class="text-lg font-black tracking-tight text-amber-700">R$ 0,00</span>
+              <p id="dvKpiLitrosCombMes" class="text-[10px] text-slate-400">0,0 L abastecidos</p>
+            </div>
+          </div>
+
+          <div class="kpi-card p-3 rounded-xl shadow-sm flex flex-col justify-between border-sky-200">
+            <div class="flex items-center justify-between">
+              <span class="text-[10px] font-bold text-sky-700 uppercase tracking-wider">Manutenção (Mês/Ano)</span>
+              <span class="p-1 rounded-lg bg-sky-50 text-sky-600"><i data-lucide="wrench" class="w-3.5 h-3.5"></i></span>
+            </div>
+            <div class="mt-1.5">
+              <span id="dvKpiValorManutMes" class="text-lg font-black tracking-tight text-sky-700">R$ 0,00</span>
+              <p id="dvKpiQtdManutMes" class="text-[10px] text-slate-400">0 serviço(s) no período</p>
+            </div>
+          </div>
+
+          <div class="kpi-card p-3 rounded-xl shadow-sm flex flex-col justify-between border-emerald-200">
+            <div class="flex items-center justify-between">
+              <span class="text-[10px] font-bold text-emerald-700 uppercase tracking-wider">Custo Total (Mês/Ano)</span>
+              <span class="p-1 rounded-lg bg-emerald-50 text-emerald-600"><i data-lucide="wallet" class="w-3.5 h-3.5"></i></span>
+            </div>
+            <div class="mt-1.5">
+              <span id="dvKpiCustoTotalMes" class="text-lg font-black tracking-tight text-emerald-700">R$ 0,00</span>
+              <p class="text-[10px] text-slate-400">Combustível + Manutenção</p>
+            </div>
+          </div>
+
+          <div class="kpi-card p-3 rounded-xl shadow-sm flex flex-col justify-between border-rose-200">
+            <div class="flex items-center justify-between">
+              <span class="text-[10px] font-bold text-rose-700 uppercase tracking-wider">Alertas de Manutenção</span>
+              <span class="p-1 rounded-lg bg-rose-50 text-rose-600"><i data-lucide="alert-triangle" class="w-3.5 h-3.5"></i></span>
+            </div>
+            <div class="mt-1.5">
+              <span id="dvKpiTotalAlertas" class="text-lg font-black tracking-tight text-rose-700">0</span>
+              <p class="text-[10px] text-rose-600 font-medium">Correia/Corrente & Óleo</p>
+            </div>
+          </div>
+
+          <div class="kpi-card p-3 rounded-xl shadow-sm flex flex-col justify-between border-indigo-200 col-span-2 sm:col-span-1">
+            <div class="flex items-center justify-between">
+              <span class="text-[10px] font-bold text-indigo-700 uppercase tracking-wider">Preço Médio / Litro</span>
+              <span class="p-1 rounded-lg bg-indigo-50 text-indigo-600"><i data-lucide="droplet" class="w-3.5 h-3.5"></i></span>
+            </div>
+            <div class="mt-1.5">
+              <span id="dvKpiPrecoMedioLitro" class="text-lg font-black tracking-tight text-indigo-700">R$ 0,00</span>
+              <p class="text-[10px] text-slate-400">Média no mês/ano</p>
+            </div>
+          </div>
+        </section>
+
+        <!-- CARDS DE ALERTAS DE MANUTENÇÃO PREVENTIVA POR KM -->
+        <section class="bg-white p-4 rounded-2xl border border-rose-200 shadow-sm space-y-3">
+          <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2 pb-2 border-b border-slate-100">
+            <div class="flex items-center gap-2.5">
+              <div class="p-1.5 rounded-lg bg-rose-100 text-rose-700">
+                <i data-lucide="bell-ring" class="w-4 h-4"></i>
+              </div>
+              <div>
+                <h3 class="text-sm font-extrabold text-slate-900 flex items-center gap-2">
+                  Alertas de Manutenção Preventiva
+                  <span id="badgeQtdAlertasManut"
+                    class="text-[11px] font-bold px-2 py-0.5 rounded-full bg-rose-100 text-rose-800 border border-rose-300">
+                    0 alerta(s)
+                  </span>
+                </h3>
+                <p class="text-[11px] text-slate-500">
+                  Correia/Corrente: a cada 60.000 km (Carro/Van) · Óleo: 10.000 km (Carro/Van), 1.000 km (Moto) e 15.000 km (Caminhão) — base no último serviço e KM atual
+                </p>
+              </div>
+            </div>
+          </div>
+
+          <div id="gridAlertasManutencao" class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-2.5">
+            <div class="col-span-full text-center py-5 text-slate-400 text-xs font-semibold bg-slate-50 rounded-xl border border-dashed border-slate-200">
+              Nenhum alerta de manutenção próximo ou vencido no momento.
+            </div>
+          </div>
+        </section>
+
+        <!-- RESUMOS POR ANO E MÊS (MANUTENÇÃO E COMBUSTÍVEL) -->
+        <section class="grid grid-cols-1 lg:grid-cols-2 gap-4">
+          <div class="bg-white p-4 rounded-2xl border border-slate-200 shadow-sm space-y-3">
+            <div class="flex items-center justify-between pb-2 border-b border-slate-100">
+              <div>
+                <h3 class="text-sm font-extrabold text-slate-900">Resumo de Manutenção (Ano e Mês)</h3>
+                <p id="subResumoManutPeriodo" class="text-[11px] text-slate-500">Período selecionado</p>
+              </div>
+              <span id="badgeResumoManutAno" class="text-[11px] font-bold px-2.5 py-0.5 rounded-full bg-sky-50 text-sky-700 border border-sky-200">Ano: R$ 0,00</span>
+            </div>
+            <div class="overflow-x-auto">
+              <table class="w-full text-left border-collapse text-xs text-slate-600">
+                <thead class="bg-slate-50 text-slate-500 text-[10px] uppercase font-bold border-b border-slate-200">
+                  <tr>
+                    <th class="py-2 px-2.5">Recorte</th>
+                    <th class="py-2 px-2.5 text-right">Serviços</th>
+                    <th class="py-2 px-2.5 text-right">Valor Total</th>
+                  </tr>
+                </thead>
+                <tbody id="tbodyResumoManutPeriodo" class="divide-y divide-slate-100"></tbody>
+              </table>
+            </div>
+          </div>
+
+          <div class="bg-white p-4 rounded-2xl border border-slate-200 shadow-sm space-y-3">
+            <div class="flex items-center justify-between pb-2 border-b border-slate-100">
+              <div>
+                <h3 class="text-sm font-extrabold text-slate-900">Resumo de Consumo de Combustível (Ano e Mês)</h3>
+                <p id="subResumoCombPeriodo" class="text-[11px] text-slate-500">Período selecionado</p>
+              </div>
+              <span id="badgeResumoCombAno" class="text-[11px] font-bold px-2.5 py-0.5 rounded-full bg-amber-50 text-amber-800 border border-amber-200">Ano: R$ 0,00</span>
+            </div>
+            <div class="overflow-x-auto">
+              <table class="w-full text-left border-collapse text-xs text-slate-600">
+                <thead class="bg-slate-50 text-slate-500 text-[10px] uppercase font-bold border-b border-slate-200">
+                  <tr>
+                    <th class="py-2 px-2.5">Recorte</th>
+                    <th class="py-2 px-2.5 text-right">Litros</th>
+                    <th class="py-2 px-2.5 text-right">Valor Total</th>
+                  </tr>
+                </thead>
+                <tbody id="tbodyResumoCombPeriodo" class="divide-y divide-slate-100"></tbody>
+              </table>
+            </div>
+          </div>
+        </section>
+
+        <!-- RESUMOS DE CONSUMO POR POSTO, TIPO DE COMBUSTÍVEL E TIPO DE VEÍCULO -->
+        <section class="grid grid-cols-1 lg:grid-cols-3 gap-4">
+          <div class="bg-white p-4 rounded-2xl border border-slate-200 shadow-sm space-y-3">
+            <div class="pb-2 border-b border-slate-100">
+              <h3 class="text-sm font-extrabold text-slate-900">Consumo por Posto de Abastecimento</h3>
+              <p class="text-[11px] text-slate-500">Filtro dinâmico por ano e mês</p>
+            </div>
+            <div class="overflow-x-auto max-h-60 overflow-y-auto">
+              <table class="w-full text-left border-collapse text-xs text-slate-600">
+                <thead class="bg-slate-50 text-slate-500 text-[10px] uppercase font-bold border-b border-slate-200 sticky top-0">
+                  <tr>
+                    <th class="py-2 px-2">Posto</th>
+                    <th class="py-2 px-2 text-right">Litros</th>
+                    <th class="py-2 px-2 text-right">Valor</th>
+                  </tr>
+                </thead>
+                <tbody id="tbodyConsumoPorPosto" class="divide-y divide-slate-100"></tbody>
+              </table>
+            </div>
+          </div>
+
+          <div class="bg-white p-4 rounded-2xl border border-slate-200 shadow-sm space-y-3">
+            <div class="pb-2 border-b border-slate-100">
+              <h3 class="text-sm font-extrabold text-slate-900">Consumo por Tipo de Combustível</h3>
+              <p class="text-[11px] text-slate-500">Filtro dinâmico por ano e mês</p>
+            </div>
+            <div class="overflow-x-auto max-h-60 overflow-y-auto">
+              <table class="w-full text-left border-collapse text-xs text-slate-600">
+                <thead class="bg-slate-50 text-slate-500 text-[10px] uppercase font-bold border-b border-slate-200 sticky top-0">
+                  <tr>
+                    <th class="py-2 px-2">Combustível</th>
+                    <th class="py-2 px-2 text-right">Litros</th>
+                    <th class="py-2 px-2 text-right">Valor</th>
+                  </tr>
+                </thead>
+                <tbody id="tbodyConsumoPorCombustivel" class="divide-y divide-slate-100"></tbody>
+              </table>
+            </div>
+          </div>
+
+          <div class="bg-white p-4 rounded-2xl border border-slate-200 shadow-sm space-y-3">
+            <div class="pb-2 border-b border-slate-100">
+              <h3 class="text-sm font-extrabold text-slate-900">Consumo por Tipo de Veículo</h3>
+              <p class="text-[11px] text-slate-500">Filtro dinâmico por ano e mês</p>
+            </div>
+            <div class="overflow-x-auto max-h-60 overflow-y-auto">
+              <table class="w-full text-left border-collapse text-xs text-slate-600">
+                <thead class="bg-slate-50 text-slate-500 text-[10px] uppercase font-bold border-b border-slate-200 sticky top-0">
+                  <tr>
+                    <th class="py-2 px-2">Tipo Veículo</th>
+                    <th class="py-2 px-2 text-right">Litros</th>
+                    <th class="py-2 px-2 text-right">Valor</th>
+                  </tr>
+                </thead>
+                <tbody id="tbodyConsumoPorTipoVeiculo" class="divide-y divide-slate-100"></tbody>
+              </table>
+            </div>
+          </div>
+        </section>
+
+        <!-- RESUMO POR VEÍCULO: GASTO EM COMBUSTÍVEL, MANUTENÇÃO E TOTAL (MÊS E ANO) -->
+        <section class="bg-white p-4 rounded-2xl border border-slate-200 shadow-sm space-y-3">
+          <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2 pb-2 border-b border-slate-100">
+            <div>
+              <h3 class="text-sm font-extrabold text-slate-900">Resumo por Veículo — Combustível e Manutenção (Mês e Ano)</h3>
+              <p class="text-[11px] text-slate-500">Comparativo por placa/veículo no mês/ano em foco e acumulado no ano</p>
+            </div>
+            <span id="badgeResumoPorVeiculoQtd" class="text-[11px] font-bold px-2.5 py-0.5 rounded-full bg-slate-100 text-slate-700 border border-slate-200">0 veículo(s)</span>
+          </div>
+
+          <div class="overflow-x-auto">
+            <table class="w-full text-left border-collapse text-xs text-slate-600">
+              <thead class="bg-slate-50 text-slate-500 text-[10px] uppercase font-bold border-b border-slate-200">
+                <tr>
+                  <th class="py-2 px-2.5">Placa</th>
+                  <th class="py-2 px-2.5">Veículo</th>
+                  <th class="py-2 px-2.5">Tipo</th>
+                  <th class="py-2 px-2.5 text-right">Litros (Mês)</th>
+                  <th class="py-2 px-2.5 text-right">Combustível (Mês)</th>
+                  <th class="py-2 px-2.5 text-right">Manutenção (Mês)</th>
+                  <th class="py-2 px-2.5 text-right">Total (Mês)</th>
+                  <th class="py-2 px-2.5 text-right">Total (Ano)</th>
+                </tr>
+              </thead>
+              <tbody id="tbodyResumoPorVeiculo" class="divide-y divide-slate-100"></tbody>
+            </table>
+          </div>
+        </section>
+
+      </div>
+
+      <!-- ========================================================================= -->
+      <!-- PÁGINA 2: PESQUISAR VIAGENS REALIZADAS (APENAS DATA OU PLACA - FROTA)     -->
+      <!-- ========================================================================= -->
+      <div id="pagePesquisaViagens" class="hidden space-y-4">
+        <section class="bg-white p-4 sm:p-5 rounded-2xl border border-slate-200 shadow-sm space-y-4">
+          <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2 pb-3 border-b border-slate-100">
+            <div class="flex items-center gap-2.5">
+              <div class="p-2 rounded-xl bg-sky-600 text-white">
+                <i data-lucide="search" class="w-4 h-4"></i>
+              </div>
+              <div>
+                <h2 class="text-base font-extrabold text-slate-900">Pesquisa de Viagens Realizadas</h2>
+                <p class="text-xs text-slate-500">Consulte quem utilizou cada veículo por Data ou Placa</p>
+              </div>
+            </div>
+            <div class="flex items-center gap-2">
+              <span id="badgeTotalPesquisaViagens"
+                class="text-xs font-bold px-2.5 py-1 rounded-lg bg-sky-50 text-sky-700 border border-sky-200">
+                0 registro(s)
+              </span>
+              <span id="badgeKmPesquisaViagens"
+                class="text-xs font-bold px-2.5 py-1 rounded-lg bg-emerald-50 text-emerald-700 border border-emerald-200">
+                0,0 km
+              </span>
+            </div>
+          </div>
+
+          <div class="grid grid-cols-1 sm:grid-cols-3 gap-3 bg-slate-50 p-3.5 rounded-xl border border-slate-200">
+            <div>
+              <label class="block text-[11px] font-bold text-slate-600 mb-1">Data</label>
+              <input type="date" id="pesqViagemData" onchange="filtrarHistoricoViagens()"
+                class="w-full text-xs rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-slate-800">
+            </div>
+            <div>
+              <label class="block text-[11px] font-bold text-slate-600 mb-1">Placa</label>
+              <input list="listaPlacasFrota" id="pesqViagemPlaca" placeholder="Selecione ou digite a placa..."
+                oninput="filtrarHistoricoViagens()" onchange="filtrarHistoricoViagens()"
+                class="w-full text-xs font-mono font-bold uppercase rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-slate-800">
+            </div>
+            <div class="flex items-end">
+              <button type="button" onclick="limparFiltrosPesquisaViagens()"
+                class="w-full py-1.5 px-3 rounded-lg border border-slate-300 bg-white hover:bg-slate-100 text-xs font-bold text-slate-600 transition flex items-center justify-center gap-1.5 cursor-pointer">
+                <i data-lucide="rotate-ccw" class="w-3.5 h-3.5"></i>
+                Limpar Filtros
+              </button>
+            </div>
+          </div>
+
+          <div class="overflow-x-auto">
+            <table class="w-full text-left border-collapse text-xs text-slate-600">
+              <thead class="bg-slate-50 uppercase font-bold text-slate-500 text-[10px] border-b border-slate-200">
+                <tr>
+                  <th class="py-2 px-2.5">Status</th>
+                  <th class="py-2 px-2.5">Placa</th>
+                  <th class="py-2 px-2.5">Veículo</th>
+                  <th class="py-2 px-2.5">Condutor</th>
+                  <th class="py-2 px-2.5">Destino</th>
+                  <th class="py-2 px-2.5">Saída</th>
+                  <th class="py-2 px-2.5">Retorno</th>
+                  <th class="py-2 px-2.5 text-right">Km Ini / Fim</th>
+                  <th class="py-2 px-2.5 text-right">KM Rodado</th>
+                  <th class="py-2 px-2.5">Tempo</th>
+                  <th class="py-2 px-2.5 text-center">Ação</th>
+                </tr>
+              </thead>
+              <tbody id="tbodyPesquisaViagens" class="divide-y divide-slate-100">
+                <tr>
+                  <td colspan="11" class="text-center py-6 text-slate-400 font-semibold">Nenhuma viagem encontrada.</td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+        </section>
+      </div>
+
+      <!-- ========================================================================= -->
+      <!-- PÁGINA 3: CONTROLE DE COMBUSTÍVEL (tabela controle_combustivel)           -->
+      <!-- ========================================================================= -->
+      <div id="pageCombustivel" class="hidden space-y-4">
+        <div class="bg-white rounded-2xl shadow-sm border border-slate-200 p-4 sm:p-5">
+          <div class="flex flex-wrap items-center justify-between gap-2 mb-4 pb-3 border-b border-slate-100">
+            <div class="flex items-center gap-2.5">
+              <div class="p-2 rounded-xl bg-amber-600 text-white">
+                <i data-lucide="fuel" class="w-4 h-4"></i>
+              </div>
+              <div>
+                <h2 class="text-base font-extrabold text-slate-900">Lançamento de Combustível</h2>
+                <p class="text-xs text-slate-500">Registro de abastecimentos</p>
+              </div>
+            </div>
+            <div class="flex items-center gap-2 flex-wrap">
+              <button type="button" onclick="abrirModalPostos()"
+                class="px-3 py-1.5 rounded-xl bg-slate-800 hover:bg-slate-900 text-white text-xs font-bold transition flex items-center gap-1.5 cursor-pointer shadow-sm">
+                <i data-lucide="map-pin" class="w-3.5 h-3.5 text-amber-400"></i>
+                Cadastrar Posto
+              </button>
+              <span id="badgeModoCombustivel" class="px-3 py-1 rounded-full text-xs font-bold bg-amber-100 text-amber-800">
+                Modo: Novo Abastecimento
+              </span>
+            </div>
+          </div>
+
+          <form id="formControleCombustivel" onsubmit="salvarCombustivel(event)" class="space-y-3">
+            <input type="hidden" id="combEditId" value="">
+
+            <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-3 bg-slate-50 p-3.5 rounded-xl border border-slate-200">
+              <div>
+                <label class="block text-[11px] font-bold text-slate-700 mb-1">Data *</label>
+                <input type="date" id="combData" required
+                  class="w-full text-xs rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-slate-800">
+              </div>
+
+              <div>
+                <label class="block text-[11px] font-bold text-slate-700 mb-1">Placa *</label>
+                <input list="listaPlacasFrota" id="combPlaca" required placeholder="Selecione a placa..."
+                  oninput="aoSelecionarPlacaCombustivel()" onchange="aoSelecionarPlacaCombustivel()"
+                  class="w-full text-xs font-mono font-bold uppercase rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-slate-800">
+                <datalist id="listaPlacasFrota"></datalist>
+              </div>
+
+              <div class="lg:col-span-2">
+                <label class="block text-[11px] font-bold text-slate-700 mb-1">Veículo *</label>
+                <input type="text" id="combVeiculo" required placeholder="Preenchido automaticamente..."
+                  class="w-full text-xs font-semibold rounded-lg border border-slate-300 bg-slate-100 px-2.5 py-1.5 text-slate-800">
+              </div>
+
+              <div>
+                <label class="block text-[11px] font-bold text-slate-700 mb-1">Tipo *</label>
+                <input type="text" id="combTipo" required placeholder="Automático pela placa..."
+                  class="w-full text-xs font-semibold rounded-lg border border-slate-300 bg-slate-100 px-2.5 py-1.5 text-slate-800">
+              </div>
+
+              <div>
+                <label class="block text-[11px] font-bold text-slate-700 mb-1">Combustível *</label>
+                <select id="combCombustivel" required
+                  class="w-full text-xs rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-slate-800">
+                  <option value="Gasolina">Gasolina</option>
+                  <option value="Etanol">Etanol</option>
+                  <option value="Diesel S10">Diesel S10</option>
+                  <option value="Diesel S500">Diesel S500</option>
+                  <option value="Arla 32">Arla 32</option>
+                  <option value="GNV">GNV</option>
+                </select>
+              </div>
+
+              <div>
+                <label class="block text-[11px] font-bold text-slate-700 mb-1">Litros *</label>
+                <input type="number" step="0.001" min="0" id="combLitros" required placeholder="0,000"
+                  class="w-full text-xs font-mono font-bold rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-slate-800">
+              </div>
+
+              <div>
+                <label class="block text-[11px] font-bold text-emerald-800 mb-1">Valor (R$) *</label>
+                <input type="number" step="0.01" min="0" id="combValor" required placeholder="0,00"
+                  class="w-full text-xs font-mono font-bold rounded-lg border border-emerald-300 bg-white px-2.5 py-1.5 text-emerald-900">
+              </div>
+
+              <div>
+                <label class="block text-[11px] font-bold text-slate-700 mb-1">Motorista *</label>
+                <input list="listaMotoristasUsuarios" id="combMotorista" required placeholder="Selecione ou digite..."
+                  class="w-full text-xs rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-slate-800">
+                <datalist id="listaMotoristasUsuarios"></datalist>
+              </div>
+
+              <div>
+                <label class="block text-[11px] font-bold text-slate-700 mb-1">Posto de Abastecimento *</label>
+                <input list="listaPostosAbastecimento" id="combPosto" required placeholder="Selecione o posto..."
+                  class="w-full text-xs rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-slate-800">
+                <datalist id="listaPostosAbastecimento"></datalist>
+              </div>
+
+              <div class="sm:col-span-2 lg:col-span-5">
+                <label class="block text-[11px] font-bold text-slate-700 mb-1">Observação</label>
+                <input type="text" id="combObservacao" placeholder="Notas, hodômetro ou detalhes adicionais..."
+                  class="w-full text-xs rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-slate-800">
+              </div>
+            </div>
+
+            <div class="flex items-center justify-end gap-2 pt-1">
+              <button type="button" onclick="limparFormularioCombustivel()"
+                class="px-3.5 py-1.5 text-xs font-bold text-slate-600 bg-slate-100 hover:bg-slate-200 rounded-xl transition cursor-pointer">
+                Limpar / Cancelar Edição
+              </button>
+              <button type="submit" id="btnSalvarCombustivel"
+                class="px-5 py-2 text-xs font-bold text-white bg-amber-600 hover:bg-amber-700 rounded-xl shadow-sm transition flex items-center gap-1.5 cursor-pointer">
+                <i data-lucide="save" class="w-3.5 h-3.5"></i>
+                <span id="btnSalvarCombustivelText">Salvar Abastecimento</span>
+              </button>
+            </div>
+          </form>
+        </div>
+
+        <div class="bg-white rounded-2xl shadow-sm border border-slate-200 overflow-hidden">
+          <div class="px-4 py-3 border-b border-slate-100 flex flex-wrap items-center justify-between gap-2">
+            <div>
+              <h3 class="text-sm font-extrabold text-slate-800">Abastecimentos Lançados</h3>
+            </div>
+            <div class="flex items-center gap-2">
+              <input type="text" id="searchCombustivelLista" placeholder="Filtrar placa, motorista, posto..."
+                oninput="renderizarTabelaCombustivel()"
+                class="text-xs px-3 py-1 rounded-lg border border-slate-300 bg-slate-50 text-slate-800 w-56">
+              <span id="contadorCombustivel" class="text-xs font-bold px-2.5 py-1 rounded-lg bg-amber-50 text-amber-800 border border-amber-200">
+                0 registro(s)
+              </span>
+            </div>
+          </div>
+          <div class="overflow-x-auto">
+            <table class="w-full text-left border-collapse text-xs text-slate-600">
+              <thead class="bg-slate-50 text-slate-500 text-[10px] uppercase font-bold border-b border-slate-200">
+                <tr>
+                  <th class="py-2 px-3">Data</th>
+                  <th class="py-2 px-3">Placa</th>
+                  <th class="py-2 px-3">Veículo</th>
+                  <th class="py-2 px-3">Tipo</th>
+                  <th class="py-2 px-3">Combustível</th>
+                  <th class="py-2 px-3 text-right">Litros</th>
+                  <th class="py-2 px-3 text-right">Valor</th>
+                  <th class="py-2 px-3">Motorista</th>
+                  <th class="py-2 px-3">Posto</th>
+                  <th class="py-2 px-3">Observação</th>
+                  <th class="py-2 px-3 text-right">Ações</th>
+                </tr>
+              </thead>
+              <tbody id="tbodyCombustivel" class="divide-y divide-slate-100"></tbody>
+            </table>
+          </div>
+        </div>
+      </div>
+
+      <!-- ========================================================================= -->
+      <!-- PÁGINA 4: MANUTENÇÃO DE VEÍCULOS (tabela manutencao_veiculos)             -->
+      <!-- ========================================================================= -->
+      <div id="pageManutencao" class="hidden space-y-4">
+        <div class="bg-white rounded-2xl shadow-sm border border-slate-200 p-4 sm:p-5">
+          <div class="flex flex-wrap items-center justify-between gap-2 mb-4 pb-3 border-b border-slate-100">
+            <div class="flex items-center gap-2.5">
+              <div class="p-2 rounded-xl bg-sky-700 text-white">
+                <i data-lucide="wrench" class="w-4 h-4"></i>
+              </div>
+              <div>
+                <h2 class="text-base font-extrabold text-slate-900">Manutenção de Veículos</h2>
+                <p class="text-xs text-slate-500">Lançamento e histórico de manutenções</p>
+              </div>
+            </div>
+            <span id="badgeModoManutencao" class="px-3 py-1 rounded-full text-xs font-bold bg-sky-100 text-sky-800">
+              Modo: Nova Manutenção
+            </span>
+          </div>
+
+          <form id="formManutencaoVeiculos" onsubmit="salvarManutencao(event)" class="space-y-3">
+            <input type="hidden" id="manutEditId" value="">
+
+            <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3 bg-slate-50 p-3.5 rounded-xl border border-slate-200">
+              <div>
+                <label class="block text-[11px] font-bold text-slate-700 mb-1">Data *</label>
+                <input type="date" id="manutData" required
+                  class="w-full text-xs rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-slate-800">
+              </div>
+
+              <div>
+                <label class="block text-[11px] font-bold text-slate-700 mb-1">Placa *</label>
+                <input list="listaPlacasFrota" id="manutPlaca" required placeholder="Selecione a placa..."
+                  oninput="aoSelecionarPlacaManutencao()" onchange="aoSelecionarPlacaManutencao()"
+                  class="w-full text-xs font-mono font-bold uppercase rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-slate-800">
+              </div>
+
+              <div class="lg:col-span-2">
+                <label class="block text-[11px] font-bold text-slate-700 mb-1">Veículo *</label>
+                <input type="text" id="manutVeiculo" required placeholder="Preenchido automaticamente..."
+                  class="w-full text-xs font-semibold rounded-lg border border-slate-300 bg-slate-100 px-2.5 py-1.5 text-slate-800">
+              </div>
+
+              <div>
+                <label class="block text-[11px] font-bold text-slate-700 mb-1">Filial *</label>
+                <input type="text" id="manutFilial" required placeholder="Local de pernoite..."
+                  class="w-full text-xs font-semibold rounded-lg border border-slate-300 bg-slate-100 px-2.5 py-1.5 text-slate-800">
+              </div>
+
+              <div>
+                <label class="block text-[11px] font-bold text-slate-700 mb-1">Tipo *</label>
+                <input type="text" id="manutTipo" required placeholder="Tipo do veículo..."
+                  class="w-full text-xs font-semibold rounded-lg border border-slate-300 bg-slate-100 px-2.5 py-1.5 text-slate-800">
+              </div>
+
+              <div class="lg:col-span-2">
+                <label class="block text-[11px] font-bold text-slate-700 mb-1">Oficina *</label>
+                <input type="text" id="manutOficina" required placeholder="Nome da oficina ou prestador..."
+                  class="w-full text-xs rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-slate-800">
+              </div>
+
+             <div class="sm:col-span-2">
+                <label class="block text-[11px] font-bold text-slate-700 mb-1">Descrição do Serviço *</label>
+                <input list="listaDescricoesServicoManut" type="text" id="manutDescricao" required
+                  placeholder="Selecione ou digite o serviço realizado..."
+                  class="w-full text-xs rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-slate-800">
+                <datalist id="listaDescricoesServicoManut">
+                  <option value="Troca de Óleo"></option>
+                  <option value="Correia Dentada / Corrente de Comando"></option>
+                </datalist>
+              </div>
+
+              <div>
+                <label class="block text-[11px] font-bold text-slate-700 mb-1">Km *</label>
+                <input type="number" step="0.1" min="0" id="manutKm" required placeholder="0"
+                  class="w-full text-xs font-mono font-bold rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-slate-800">
+              </div>
+
+              <div>
+                <label class="block text-[11px] font-bold text-emerald-800 mb-1">Valor (R$) *</label>
+                <input type="number" step="0.01" min="0" id="manutValor" required placeholder="0,00"
+                  class="w-full text-xs font-mono font-bold rounded-lg border border-emerald-300 bg-white px-2.5 py-1.5 text-emerald-900">
+              </div>
+
+              <div class="sm:col-span-2 lg:col-span-4">
+                <label class="block text-[11px] font-bold text-slate-700 mb-1">Observação</label>
+                <input type="text" id="manutObservacao" placeholder="Peças trocadas, garantia ou notas adicionais..."
+                  class="w-full text-xs rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-slate-800">
+              </div>
+            </div>
+
+            <div class="flex items-center justify-end gap-2 pt-1">
+              <button type="button" onclick="limparFormularioManutencao()"
+                class="px-3.5 py-1.5 text-xs font-bold text-slate-600 bg-slate-100 hover:bg-slate-200 rounded-xl transition cursor-pointer">
+                Limpar / Cancelar Edição
+              </button>
+              <button type="submit" id="btnSalvarManutencao"
+                class="px-5 py-2 text-xs font-bold text-white bg-sky-700 hover:bg-sky-800 rounded-xl shadow-sm transition flex items-center gap-1.5 cursor-pointer">
+                <i data-lucide="save" class="w-3.5 h-3.5"></i>
+                <span id="btnSalvarManutencaoText">Salvar Manutenção</span>
+              </button>
+            </div>
+          </form>
+        </div>
+
+        <div class="bg-white rounded-2xl shadow-sm border border-slate-200 overflow-hidden">
+          <div class="px-4 py-3 border-b border-slate-100 flex flex-wrap items-center justify-between gap-2">
+            <div>
+              <h3 class="text-sm font-extrabold text-slate-800">Serviços Realizados</h3>
+            </div>
+            <div class="flex items-center gap-2 flex-wrap">
+              <input list="listaPlacasFrota" id="searchManutencaoPlaca" placeholder="Pesquisar por Placa..."
+                oninput="renderizarTabelaManutencao()" onchange="renderizarTabelaManutencao()"
+                class="text-xs font-mono uppercase px-3 py-1 rounded-lg border border-slate-300 bg-slate-50 text-slate-800 w-48">
+              <button type="button" onclick="document.getElementById('searchManutencaoPlaca').value=''; renderizarTabelaManutencao();"
+                class="px-2.5 py-1 rounded-lg border border-slate-300 bg-white hover:bg-slate-100 text-xs font-semibold text-slate-600 cursor-pointer">
+                Limpar
+              </button>
+              <span id="contadorManutencao" class="text-xs font-bold px-2.5 py-1 rounded-lg bg-sky-50 text-sky-800 border border-sky-200">
+                0 serviço(s)
+              </span>
+            </div>
+          </div>
+          <div class="overflow-x-auto">
+            <table class="w-full text-left border-collapse text-xs text-slate-600">
+              <thead class="bg-slate-50 text-slate-500 text-[10px] uppercase font-bold border-b border-slate-200">
+                <tr>
+                  <th class="py-2 px-3">Data</th>
+                  <th class="py-2 px-3">Placa</th>
+                  <th class="py-2 px-3">Veículo</th>
+                  <th class="py-2 px-3">Filial</th>
+                  <th class="py-2 px-3">Tipo</th>
+                  <th class="py-2 px-3">Oficina</th>
+                  <th class="py-2 px-3">Descrição do Serviço</th>
+                  <th class="py-2 px-3 text-right">Km</th>
+                  <th class="py-2 px-3 text-right">Valor</th>
+                  <th class="py-2 px-3">Observação</th>
+                  <th class="py-2 px-3 text-right">Ações</th>
+                </tr>
+              </thead>
+              <tbody id="tbodyManutencao" class="divide-y divide-slate-100"></tbody>
+            </table>
+          </div>
+        </div>
+      </div>
+
+      <!-- ========================================================================= -->
+      <!-- PÁGINA 4B: FROTA (tabela frota)                                           -->
+      <!-- ========================================================================= -->
+      <div id="pageFrota" class="hidden space-y-4">
+        <div class="bg-white rounded-2xl shadow-sm border border-slate-200 p-4 sm:p-5">
+          <div class="flex flex-wrap items-center justify-between gap-2 mb-4 pb-3 border-b border-slate-100">
+            <div class="flex items-center gap-2.5">
+              <div class="p-2 rounded-xl bg-sky-600 text-white">
+                <i data-lucide="car" class="w-4 h-4"></i>
+              </div>
+              <div>
+                <h2 class="text-base font-extrabold text-slate-900">Cadastro de Frota</h2>
+                <p class="text-xs text-slate-500">Gerencie os veículos cadastrados na tabela frota</p>
+              </div>
+            </div>
+            <span id="badgeModoFrota" class="px-3 py-1 rounded-full text-xs font-bold bg-sky-100 text-sky-800">
+              Modo: Novo Veículo
+            </span>
+          </div>
+
+          <form id="formCadastroFrota" onsubmit="salvarVeiculoFrota(event)" class="space-y-3">
+            <input type="hidden" id="frotaEditId" value="">
+
+            <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3 bg-slate-50 p-3.5 rounded-xl border border-slate-200">
+              <div>
+                <label class="block text-[11px] font-bold text-slate-700 mb-1">Placa *</label>
+                <input type="text" id="frotaPlaca" required maxlength="10" placeholder="Ex: ABC1D23"
+                  oninput="this.value = this.value.toUpperCase()"
+                  class="w-full text-xs font-mono font-bold uppercase rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-slate-800">
+              </div>
+
+              <div class="lg:col-span-2">
+                <label class="block text-[11px] font-bold text-slate-700 mb-1">Veículo / Descrição *</label>
+                <input type="text" id="frotaDescricao" required placeholder="Ex: Fiat Strada Freedom 1.3"
+                  class="w-full text-xs font-semibold rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-slate-800">
+              </div>
+
+              <div>
+                <label class="block text-[11px] font-bold text-slate-700 mb-1">Local de Pernoite / Filial *</label>
+                <input list="listaLocaisPernoiteFrota" id="frotaLocalPernoite" required placeholder="Ex: Araraquara"
+                  class="w-full text-xs rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-slate-800">
+                <datalist id="listaLocaisPernoiteFrota"></datalist>
+              </div>
+
+              <div class="sm:col-span-2 lg:col-span-4">
+                <label class="block text-[11px] font-bold text-slate-700 mb-1">Tipo de Veículo *</label>
+                <input list="listaTiposVeiculoFrota" id="frotaTipo" required placeholder="Ex: Carro, Van, Moto, Caminhão..."
+                  class="w-full text-xs rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-slate-800">
+                <datalist id="listaTiposVeiculoFrota">
+                  <option value="Carro"></option>
+                  <option value="Van"></option>
+                  <option value="Moto"></option>
+                  <option value="Caminhão"></option>
+                  <option value="Utilitário"></option>
+                </datalist>
+              </div>
+            </div>
+
+            <div class="flex items-center justify-end gap-2 pt-1">
+              <button type="button" onclick="limparFormularioFrota()"
+                class="px-3.5 py-1.5 text-xs font-bold text-slate-600 bg-slate-100 hover:bg-slate-200 rounded-xl transition cursor-pointer">
+                Limpar / Cancelar Edição
+              </button>
+              <button type="submit" id="btnSalvarFrota"
+                class="px-5 py-2 text-xs font-bold text-white bg-sky-600 hover:bg-sky-700 rounded-xl shadow-sm transition flex items-center gap-1.5 cursor-pointer">
+                <i data-lucide="save" class="w-3.5 h-3.5"></i>
+                <span id="btnSalvarFrotaText">Salvar Veículo</span>
+              </button>
+            </div>
+          </form>
+        </div>
+
+        <div class="bg-white rounded-2xl shadow-sm border border-slate-200 overflow-hidden">
+          <div class="px-4 py-3 border-b border-slate-100 flex flex-wrap items-center justify-between gap-2">
+            <div>
+              <h3 class="text-sm font-extrabold text-slate-800">Veículos Cadastrados</h3>
+            </div>
+            <div class="flex items-center gap-2">
+              <input type="text" id="searchFrotaLista" placeholder="Filtrar placa, veículo, filial, tipo..."
+                oninput="renderizarTabelaFrota()"
+                class="text-xs px-3 py-1 rounded-lg border border-slate-300 bg-slate-50 text-slate-800 w-56">
+              <span id="contadorFrota" class="text-xs font-bold px-2.5 py-1 rounded-lg bg-sky-50 text-sky-800 border border-sky-200">
+                0 veículo(s)
+              </span>
+            </div>
+          </div>
+          <div class="overflow-x-auto">
+            <table class="w-full text-left border-collapse text-xs text-slate-600">
+              <thead class="bg-slate-50 text-slate-500 text-[10px] uppercase font-bold border-b border-slate-200">
+                <tr>
+                  <th class="py-2 px-3">Placa</th>
+                  <th class="py-2 px-3">Veículo</th>
+                  <th class="py-2 px-3">Local de Pernoite / Filial</th>
+                  <th class="py-2 px-3">Tipo</th>
+                  <th class="py-2 px-3 text-right">Ações</th>
+                </tr>
+              </thead>
+              <tbody id="tbodyFrota" class="divide-y divide-slate-100"></tbody>
+            </table>
+          </div>
+        </div>
+      </div>
+
+      <!-- ========================================================================= -->
+      <!-- PÁGINA 5: CADASTRO DE USUÁRIOS (tabela usuario_frota)                     -->
+      <!-- ========================================================================= -->
+      <div id="pageUsuarios" class="hidden space-y-4">
+        <div class="bg-white rounded-2xl shadow-sm border border-slate-200 p-5">
+          <div class="flex flex-wrap items-center justify-between gap-2 mb-4 pb-3 border-b border-slate-100">
+            <div>
+              <h2 class="text-base font-extrabold text-slate-800">Cadastro e Controle de Usuários</h2>
+              <p class="text-xs text-slate-500">Gerencie acessos do sistema (tabela usuario_frota · nível de acesso vinculado ao Local de Pernoite da Frota).</p>
+            </div>
+            <span id="badgeModoUsuario" class="px-3 py-1 rounded-full text-xs font-bold bg-amber-100 text-amber-800">
+              Modo: Novo Cadastro
+            </span>
+          </div>
+
+          <form id="formCadastroUsuario" onsubmit="salvarUsuarioSistema(event)"
+            class="grid grid-cols-1 md:grid-cols-12 gap-3">
+            <input type="hidden" id="usrEditId" value="">
+            <input type="hidden" id="usrEditOriginal" value="">
+
+            <div class="md:col-span-4">
+              <label class="block text-xs font-bold text-slate-700 mb-1">Nome Completo *</label>
+              <input type="text" id="usrNome" required placeholder="Ex: João Silva" oninput="atualizarPreviewUsuario()"
+                onblur="formatarCampoNomeUsuario()"
+                class="w-full px-3 py-1.5 text-sm border border-slate-300 rounded-xl focus:ring-2 focus:ring-amber-500 outline-none">
+            </div>
+
+            <div class="md:col-span-3">
+              <label class="block text-xs font-bold text-slate-700 mb-1">Usuário (Automático) *</label>
+              <input type="text" id="usrLogin" required readonly placeholder="jsilva"
+                class="w-full px-3 py-1.5 text-sm bg-slate-100 text-slate-700 font-mono font-bold border border-slate-300 rounded-xl outline-none cursor-not-allowed">
+              <span class="text-[10px] text-slate-400">1ª letra do nome + último sobrenome</span>
+            </div>
+
+            <div class="md:col-span-2">
+              <label class="block text-xs font-bold text-slate-700 mb-1">Senha (Letras/Números) *</label>
+              <input type="text" id="usrSenha" required maxlength="30" placeholder="Ex: frota2026"
+                class="w-full px-3 py-1.5 text-sm font-mono border border-slate-300 rounded-xl focus:ring-2 focus:ring-amber-500 outline-none">
+            </div>
+
+            <div class="md:col-span-3">
+              <label class="block text-xs font-bold text-slate-700 mb-1">Nível de Acesso (Local Pernoite) *</label>
+              <select id="usrAcesso" required
+                class="w-full px-3 py-1.5 text-sm border border-slate-300 rounded-xl bg-white focus:ring-2 focus:ring-amber-500 outline-none">
+                <option value="" disabled selected>Selecione o nível...</option>
+              </select>
+            </div>
+
+            <div class="md:col-span-12 flex flex-wrap items-center justify-end gap-2 pt-1">
+              <button type="button" onclick="limparFormularioUsuario()"
+                class="px-4 py-1.5 text-xs font-bold text-slate-600 bg-slate-100 hover:bg-slate-200 rounded-xl transition cursor-pointer">
+                Limpar / Cancelar Edição
+              </button>
+              <button type="submit" id="btnSalvarUsuario"
+                class="px-5 py-1.5 text-xs font-bold text-white bg-amber-700 hover:bg-amber-800 rounded-xl shadow-sm transition cursor-pointer">
+                Salvar Usuário
+              </button>
+            </div>
+          </form>
+        </div>
+
+        <div class="bg-white rounded-2xl shadow-sm border border-slate-200 overflow-hidden">
+          <div class="px-5 py-3 border-b border-slate-100 flex items-center justify-between">
+            <h3 class="text-sm font-extrabold text-slate-800">Usuários Cadastrados (usuario_frota)</h3>
+            <span id="contadorUsuarios" class="text-xs font-semibold text-slate-500">0 usuários</span>
+          </div>
+          <div class="overflow-x-auto">
+            <table class="w-full text-left border-collapse">
+              <thead>
+                <tr class="bg-slate-50 text-slate-600 text-[11px] uppercase tracking-wider border-b border-slate-200">
+                  <th class="py-2.5 px-4 font-bold">Nome</th>
+                  <th class="py-2.5 px-4 font-bold">Usuário</th>
+                  <th class="py-2.5 px-4 font-bold">Senha</th>
+                  <th class="py-2.5 px-4 font-bold">Nível de Acesso</th>
+                  <th class="py-2.5 px-4 font-bold text-right">Ações</th>
+                </tr>
+              </thead>
+              <tbody id="tbodyUsuarios" class="divide-y divide-slate-100 text-xs text-slate-700"></tbody>
+            </table>
+          </div>
+        </div>
+      </div>
+
+    </main>
+  </div>
+  <script>
+    lucide.createIcons();
+
+    const BACKEND_API_URL = "/api/action";
+
+    function decodificarBase64Utf8(b64Str) {
+      if (!b64Str) return {};
+      const binString = atob(b64Str.trim());
+      const bytes = new Uint8Array(binString.length);
+      for (let i = 0; i < binString.length; i++) {
+        bytes[i] = binString.charCodeAt(i);
+      }
+      const jsonUtf8 = new TextDecoder('utf-8').decode(bytes);
+      return JSON.parse(jsonUtf8);
+    }
+
+    let dadosDashbordFrota = {};
+    let listaViagensFrotas = [];
+    let listaVeiculosFrota = [];
+    let listaLocaisPernoite = [];
+    let listaCombustivel = [];
+    let listaPostosAbastecimento = [];
+    let listaManutencoes = [];
+
+    let operadorLogado = "";
+    let loginUsuarioConectado = "";
+    let nivelAcessoLogado = "";
+
+    try {
+      operadorLogado = sessionStorage.getItem('dashbord_frota_operador') || "";
+      loginUsuarioConectado = sessionStorage.getItem('dashbord_frota_login') || "";
+      nivelAcessoLogado = sessionStorage.getItem('dashbord_frota_acesso') || "";
+    } catch (e) { }
+
+    function obterDataHojeIsoLocal() {
+      const hoje = new Date();
+      const pad = (n) => String(n).padStart(2, '0');
+      return `${hoje.getFullYear()}-${pad(hoje.getMonth() + 1)}-${pad(hoje.getDate())}`;
+    }
+
+    function obterHoraAgoraLocal() {
+      const agora = new Date();
+      const pad = (n) => String(n).padStart(2, '0');
+      return `${pad(agora.getHours())}:${pad(agora.getMinutes())}`;
+    }
+
+    function dataIsoParaPtBr(isoStr) {
+      if (!isoStr) return '-';
+      const s = String(isoStr).trim();
+      if (/^\d{4}-\d{2}-\d{2}/.test(s)) {
+        const [a, m, d] = s.substring(0, 10).split('-');
+        return `${d}/${m}/${a}`;
+      }
+      return s;
+    }
+
+    function parseDateToYMD(dStr) {
+      if (!dStr) return '';
+      const s = String(dStr).trim();
+      if (/^\d{4}-\d{2}-\d{2}/.test(s)) return s.substring(0, 10);
+      const parts = s.split(/[/ -]/);
+      if (parts.length === 3) {
+        if (parts[2].length === 4) return `${parts[2]}-${parts[1].padStart(2, '0')}-${parts[0].padStart(2, '0')}`;
+        if (parts[0].length === 4) return `${parts[0]}-${parts[1].padStart(2, '0')}-${parts[2].padStart(2, '0')}`;
+      }
+      return '';
+    }
+
+    function formatarNumeroBr(val, casas = 1) {
+      const n = Number(val) || 0;
+      return n.toLocaleString('pt-BR', { minimumFractionDigits: casas, maximumFractionDigits: casas });
+    }
+
+    function formatCurrency(val) {
+      return (Number(val) || 0).toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' });
+    }
+
+    function isViagemEmAberto(v) {
+      const temDataFim = v.data_final && String(v.data_final).trim() !== '';
+      const temKmFim = v.km_final !== null && v.km_final !== undefined && String(v.km_final).trim() !== '' && Number(v.km_final) > 0;
+      return !(temDataFim && temKmFim);
+    }
+
+    function popularDatalistPlacasFrota() {
+      const dl = document.getElementById('listaPlacasFrota');
+      if (!dl) return;
+
+      const mapaPlacas = new Map();
+      (listaVeiculosFrota || []).forEach(f => {
+        const p = String(f.placa || '').trim().toUpperCase();
+        if (p) mapaPlacas.set(p, String(f.descricao || '').trim());
+      });
+
+      dl.innerHTML = '';
+      Array.from(mapaPlacas.entries()).sort((a, b) => a[0].localeCompare(b[0])).forEach(([placa, desc]) => {
+        const opt = document.createElement('option');
+        opt.value = placa;
+        opt.label = desc ? `${placa} — ${desc}` : placa;
+        dl.appendChild(opt);
+      });
+    }
+
+    function popularDatalistLocaisPernoiteFrota() {
+      const dl = document.getElementById('listaLocaisPernoiteFrota');
+      if (!dl) return;
+
+      const locais = [...new Set([
+        ...(listaLocaisPernoite || []),
+        ...(listaVeiculosFrota || []).map(f => String(f.local_pernoite || '').trim())
+      ].filter(Boolean))].sort((a, b) => a.localeCompare(b, 'pt-BR'));
+
+      dl.innerHTML = locais.map(loc => `<option value="${loc}"></option>`).join('');
+    }
+
+    function popularDatalistMotoristasUsuarios() {
+      const dl = document.getElementById('listaMotoristasUsuarios');
+      if (!dl) return;
+
+      const nomes = [...new Set(
+        (dadosDashbordFrota.usuarios || [])
+          .map(u => String(u.nome || u.Nome || '').trim())
+          .filter(Boolean)
+      )].sort((a, b) => a.localeCompare(b, 'pt-BR'));
+
+      dl.innerHTML = '';
+      nomes.forEach(nome => {
+        const opt = document.createElement('option');
+        opt.value = nome;
+        dl.appendChild(opt);
+      });
+    }
+
+    function popularDatalistPostosAbastecimento() {
+      const dl = document.getElementById('listaPostosAbastecimento');
+      if (!dl) return;
+
+      const nomes = [...new Set(
+        (listaPostosAbastecimento || [])
+          .map(p => String(p.nome || '').trim())
+          .filter(Boolean)
+      )].sort((a, b) => a.localeCompare(b, 'pt-BR'));
+
+      dl.innerHTML = '';
+      nomes.forEach(nome => {
+        const opt = document.createElement('option');
+        opt.value = nome;
+        dl.appendChild(opt);
+      });
+    }
+
+    function buscarVeiculoFrotaPorPlaca(placaDigitada) {
+      const p = String(placaDigitada || '').trim().toUpperCase();
+      if (!p) return null;
+      return (listaVeiculosFrota || []).find(f => String(f.placa || '').trim().toUpperCase() === p) || null;
+    }
+
+    function aplicarPermissoesPorPerfil() {
+      const isGeral = String(nivelAcessoLogado || '').trim().toLowerCase() === 'geral';
+      const btnUsuarios = document.getElementById('navUsuarios');
+      if (btnUsuarios) {
+        btnUsuarios.classList.toggle('hidden', !isGeral);
+      }
+      const badgeHeader = document.getElementById('badgeHeaderNivelAcesso');
+      if (badgeHeader) badgeHeader.innerText = nivelAcessoLogado || 'Operacional';
+    }
+
+    function verificarEstadoAutenticacao() {
+      const loginScreen = document.getElementById('systemLoginScreen');
+      const appContainer = document.getElementById('systemAppContainer');
+
+      if (!operadorLogado) {
+        loginScreen.classList.remove('hidden');
+        appContainer.classList.add('hidden');
+      } else {
+        loginScreen.classList.add('hidden');
+        appContainer.classList.remove('hidden');
+
+        document.getElementById('labelHeaderOperador').innerText = operadorLogado;
+        aplicarPermissoesPorPerfil();
+        popularSelectNivelAcesso();
+        popularDatalistPlacasFrota();
+        popularDatalistLocaisPernoiteFrota();
+        popularDatalistMotoristasUsuarios();
+        popularDatalistPostosAbastecimento();
+
+        let abaDesejada = 'dashboardFrotas';
+        try {
+          abaDesejada = sessionStorage.getItem('dashbord_frota_aba') || 'dashboardFrotas';
+        } catch (e) { }
+
+        const isGeral = String(nivelAcessoLogado || '').trim().toLowerCase() === 'geral';
+        if (!isGeral && abaDesejada === 'usuarios') {
+          abaDesejada = 'dashboardFrotas';
+        }
+
+        switchPage(abaDesejada);
+      }
+      lucide.createIcons();
+      setTimeout(setStreamlitFrameHeight, 150);
+    }
+
+    async function realizarLoginGlobal(e) {
+      if (e && typeof e.preventDefault === 'function') {
+        e.preventDefault();
+        e.stopPropagation();
+      }
+
+      const userEl = document.getElementById('globalLoginUser');
+      const passEl = document.getElementById('globalLoginPass');
+      const erroBox = document.getElementById('globalLoginErro');
+      const erroMsg = document.getElementById('globalLoginErroMsg');
+      const btn = document.getElementById('btnEntrarSistema');
+
+      const u = (userEl ? userEl.value : '').trim().toLowerCase();
+      const p = (passEl ? passEl.value : '').trim();
+
+      if (!u || !p) return false;
+      if (btn) btn.disabled = true;
+
+      try {
+        const res = await fetch(BACKEND_API_URL, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json; charset=utf-8' },
+          body: new Blob([JSON.stringify({
+            acao: 'login_usuario_frota',
+            usuario: u,
+            senha: p
+          })], { type: 'application/json; charset=utf-8' })
+        });
+        const data = await res.json();
+
+        if (res.ok && data.status === 'success' && data.usuario) {
+          if (erroBox) erroBox.classList.add('hidden');
+          const userValido = data.usuario;
+
+          operadorLogado = String(userValido.nome || userValido.usuario || u);
+          loginUsuarioConectado = String(userValido.usuario || u);
+          nivelAcessoLogado = String(userValido.acesso || 'Geral');
+
+          try {
+            sessionStorage.setItem('dashbord_frota_operador', operadorLogado);
+            sessionStorage.setItem('dashbord_frota_login', loginUsuarioConectado);
+            sessionStorage.setItem('dashbord_frota_acesso', nivelAcessoLogado);
+            sessionStorage.setItem('dashbord_frota_aba', 'dashboardFrotas');
+          } catch (storageErr) { }
+
+          verificarEstadoAutenticacao();
+        } else {
+          if (erroMsg) erroMsg.innerText = data.message || 'Usuário ou senha incorretos na tabela usuario_frota!';
+          if (erroBox) erroBox.classList.remove('hidden');
+        }
+      } catch (err) {
+        if (erroMsg) erroMsg.innerText = 'Falha ao validar login: ' + err.message;
+        if (erroBox) erroBox.classList.remove('hidden');
+      } finally {
+        if (btn) btn.disabled = false;
+      }
+      return false;
+    }
+
+    function realizarLogoutGlobal() {
+      operadorLogado = "";
+      loginUsuarioConectado = "";
+      nivelAcessoLogado = "";
+      try {
+        sessionStorage.removeItem('dashbord_frota_operador');
+        sessionStorage.removeItem('dashbord_frota_login');
+        sessionStorage.removeItem('dashbord_frota_acesso');
+        sessionStorage.removeItem('dashbord_frota_aba');
+      } catch (e) { }
+      document.getElementById('globalLoginForm').reset();
+      verificarEstadoAutenticacao();
+    }
+
+    function switchPage(page) {
+      const isGeral = String(nivelAcessoLogado || '').trim().toLowerCase() === 'geral';
+
+      if (page === 'usuarios' && !isGeral) {
+        alert('⛔ Acesso Restrito:\nSeu perfil não tem permissão para acessar esta página.');
+        switchPage('dashboardFrotas');
+        return;
+      }
+      try { sessionStorage.setItem('dashbord_frota_aba', page); } catch (e) { }
+
+      const pages = {
+        dashboardFrotas: document.getElementById('pageDashboardFrotas'),
+        dashboardVeiculos: document.getElementById('pageDashboardVeiculos'),
+        pesquisaViagens: document.getElementById('pagePesquisaViagens'),
+        combustivel: document.getElementById('pageCombustivel'),
+        manutencao: document.getElementById('pageManutencao'),
+        frota: document.getElementById('pageFrota'),
+        usuarios: document.getElementById('pageUsuarios')
+      };
+      const buttons = {
+        dashboardFrotas: document.getElementById('navDashboardFrotas'),
+        dashboardVeiculos: document.getElementById('navDashboardVeiculos'),
+        pesquisaViagens: document.getElementById('navPesquisaViagens'),
+        combustivel: document.getElementById('navCombustivel'),
+        manutencao: document.getElementById('navManutencao'),
+        frota: document.getElementById('navFrota'),
+        usuarios: document.getElementById('navUsuarios')
+      };
+
+      Object.keys(pages).forEach(key => {
+        if (pages[key]) pages[key].classList.add('hidden');
+        if (buttons[key]) {
+          buttons[key].classList.remove('active');
+          buttons[key].classList.add('inactive');
+        }
+      });
+
+      if (pages[page]) pages[page].classList.remove('hidden');
+      if (buttons[page]) {
+        buttons[page].classList.add('active');
+        buttons[page].classList.remove('inactive');
+      }
+
+      if (page === 'dashboardFrotas') {
+        atualizarDashboardFrotas();
+      } else if (page === 'dashboardVeiculos') {
+        prepararFiltrosDashboardVeiculos();
+        atualizarDashboardVeiculos();
+      } else if (page === 'pesquisaViagens') {
+        popularDatalistPlacasFrota();
+        filtrarHistoricoViagens();
+      } else if (page === 'combustivel') {
+        inicializarFormularioCombustivel();
+        renderizarTabelaCombustivel();
+      } else if (page === 'manutencao') {
+        inicializarFormularioManutencao();
+        renderizarTabelaManutencao();
+      } else if (page === 'frota') {
+        popularDatalistLocaisPernoiteFrota();
+        renderizarTabelaFrota();
+      } else if (page === 'usuarios') {
+        popularSelectNivelAcesso();
+        renderizarTabelaUsuarios();
+      }
+      lucide.createIcons();
+      setTimeout(setStreamlitFrameHeight, 150);
+    }
+
+    function limparFormularioFrota() {
+      document.getElementById('frotaEditId').value = '';
+      document.getElementById('formCadastroFrota').reset();
+      document.getElementById('badgeModoFrota').textContent = 'Modo: Novo Veículo';
+      document.getElementById('badgeModoFrota').className = 'px-3 py-1 rounded-full text-xs font-bold bg-sky-100 text-sky-800';
+      document.getElementById('btnSalvarFrotaText').textContent = 'Salvar Veículo';
+    }
+
+    function prepararEdicaoFrota(id) {
+      const item = (listaVeiculosFrota || []).find(f => Number(f.id) === Number(id));
+      if (!item) return;
+
+      document.getElementById('frotaEditId').value = item.id;
+      document.getElementById('frotaPlaca').value = item.placa || '';
+      document.getElementById('frotaDescricao').value = item.descricao || '';
+      document.getElementById('frotaLocalPernoite').value = item.local_pernoite || '';
+      document.getElementById('frotaTipo').value = item.tipo || '';
+
+      document.getElementById('badgeModoFrota').textContent = `Editando Placa: ${item.placa}`;
+      document.getElementById('badgeModoFrota').className = 'px-3 py-1 rounded-full text-xs font-bold bg-blue-100 text-blue-800';
+      document.getElementById('btnSalvarFrotaText').textContent = 'Atualizar Veículo';
+      window.scrollTo({ top: 0, behavior: 'smooth' });
+    }
+
+    async function salvarVeiculoFrota(e) {
+      e.preventDefault();
+
+      const idRaw = document.getElementById('frotaEditId').value.trim();
+      const isEdicao = Boolean(idRaw);
+
+      const payload = {
+        acao: isEdicao ? 'editar_veiculo' : 'inserir_veiculo',
+        id: isEdicao ? Number(idRaw) : null,
+        placa: document.getElementById('frotaPlaca').value.trim().toUpperCase(),
+        descricao: document.getElementById('frotaDescricao').value.trim(),
+        local_pernoite: document.getElementById('frotaLocalPernoite').value.trim(),
+        tipo: document.getElementById('frotaTipo').value.trim()
+      };
+
+      const btn = document.getElementById('btnSalvarFrota');
+      if (btn) btn.disabled = true;
+
+      try {
+        const res = await fetch(BACKEND_API_URL, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json; charset=utf-8' },
+          body: new Blob([JSON.stringify(payload)], { type: 'application/json; charset=utf-8' })
+        });
+        const data = await res.json();
+        if (!res.ok || data.status !== 'success') {
+          throw new Error(data.detail || data.message || 'Falha ao salvar veículo.');
+        }
+
+        if (Array.isArray(data.frota)) {
+          listaVeiculosFrota = data.frota;
+          dadosDashbordFrota.frota = data.frota;
+        }
+        if (Array.isArray(data.locais_pernoite)) {
+          listaLocaisPernoite = data.locais_pernoite;
+          dadosDashbordFrota.locais_pernoite = data.locais_pernoite;
+        }
+
+        popularDatalistPlacasFrota();
+        popularDatalistLocaisPernoiteFrota();
+        popularSelectNivelAcesso();
+        limparFormularioFrota();
+        renderizarTabelaFrota();
+        alert(data.message || 'Veículo salvo com sucesso!');
+      } catch (err) {
+        alert('❌ Erro ao salvar veículo:\n' + err.message);
+      } finally {
+        if (btn) btn.disabled = false;
+      }
+    }
+
+    async function excluirVeiculoFrota(id) {
+      if (!confirm('Deseja realmente excluir este veículo da frota?')) return;
+
+      try {
+        const res = await fetch(BACKEND_API_URL, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json; charset=utf-8' },
+          body: new Blob([JSON.stringify({ acao: 'excluir_veiculo', id: Number(id) })], { type: 'application/json; charset=utf-8' })
+        });
+        const data = await res.json();
+        if (!res.ok || data.status !== 'success') {
+          throw new Error(data.detail || data.message || 'Falha ao excluir veículo.');
+        }
+
+        if (Array.isArray(data.frota)) {
+          listaVeiculosFrota = data.frota;
+          dadosDashbordFrota.frota = data.frota;
+        } else {
+          listaVeiculosFrota = listaVeiculosFrota.filter(x => Number(x.id) !== Number(id));
+          dadosDashbordFrota.frota = listaVeiculosFrota;
+        }
+        if (Array.isArray(data.locais_pernoite)) {
+          listaLocaisPernoite = data.locais_pernoite;
+          dadosDashbordFrota.locais_pernoite = data.locais_pernoite;
+        }
+
+        popularDatalistPlacasFrota();
+        popularDatalistLocaisPernoiteFrota();
+        popularSelectNivelAcesso();
+        limparFormularioFrota();
+        renderizarTabelaFrota();
+      } catch (err) {
+        alert('❌ Erro ao excluir veículo:\n' + err.message);
+      }
+    }
+
+    function renderizarTabelaFrota() {
+      const tbody = document.getElementById('tbodyFrota');
+      const contador = document.getElementById('contadorFrota');
+      if (!tbody) return;
+
+      const termo = (document.getElementById('searchFrotaLista')?.value || '').trim().toLowerCase();
+      const ordenados = [...(listaVeiculosFrota || [])].sort((a, b) =>
+        String(a.placa || '').localeCompare(String(b.placa || ''))
+      );
+
+      const filtrados = termo
+        ? ordenados.filter(f => Object.values(f).some(v => String(v || '').toLowerCase().includes(termo)))
+        : ordenados;
+
+      if (contador) contador.textContent = `${filtrados.length} veículo(s)`;
+
+      if (filtrados.length === 0) {
+        tbody.innerHTML = '<tr><td colspan="5" class="py-6 text-center text-slate-400 font-semibold">Nenhum veículo encontrado na frota.</td></tr>';
+        return;
+      }
+
+      tbody.innerHTML = filtrados.map(f => `
+        <tr class="hover:bg-slate-50 transition">
+          <td class="py-2 px-3 font-mono font-bold text-slate-900">${f.placa || '-'}</td>
+          <td class="py-2 px-3 font-semibold text-slate-800">${f.descricao || '-'}</td>
+          <td class="py-2 px-3 text-slate-600">${f.local_pernoite || '-'}</td>
+          <td class="py-2 px-3 text-slate-600">${f.tipo || '-'}</td>
+          <td class="py-2 px-3 text-right whitespace-nowrap space-x-1">
+            <button type="button" onclick="prepararEdicaoFrota(${f.id})"
+              class="px-2 py-1 rounded bg-blue-50 text-blue-700 hover:bg-blue-100 font-bold text-[10px] cursor-pointer">
+              Editar
+            </button>
+            <button type="button" onclick="excluirVeiculoFrota(${f.id})"
+              class="px-2 py-1 rounded bg-rose-50 text-rose-700 hover:bg-rose-100 font-bold text-[10px] cursor-pointer">
+              Excluir
+            </button>
+          </td>
+        </tr>
+      `).join('');
+
+      setTimeout(setStreamlitFrameHeight, 100);
+    }
+
+    function prepararFiltrosDashboardVeiculos() {
+      const selAno = document.getElementById('filtroDashVeicAno');
+      const selMes = document.getElementById('filtroDashVeicMes');
+      if (!selAno || !selMes) return;
+
+      const hojeIso = obterDataHojeIsoLocal();
+      const anoAtual = hojeIso.substring(0, 4);
+      const mesAtual = hojeIso.substring(5, 7);
+
+      const anosSet = new Set([anoAtual]);
+      [...(listaCombustivel || []), ...(listaManutencoes || []), ...(listaViagensFrotas || [])].forEach(item => {
+        const ymd = parseDateToYMD(item.data || item.data_inicial);
+        if (ymd && ymd.length >= 4) anosSet.add(ymd.substring(0, 4));
+      });
+
+      const valorAnoAnterior = selAno.value;
+      const anosOrdenados = Array.from(anosSet).sort((a, b) => b.localeCompare(a));
+      selAno.innerHTML = anosOrdenados.map(a => `<option value="${a}">${a}</option>`).join('');
+
+      if (valorAnoAnterior && anosSet.has(valorAnoAnterior)) {
+        selAno.value = valorAnoAnterior;
+      } else {
+        selAno.value = anoAtual;
+      }
+
+      selMes.value = mesAtual;
+    }
+
+    function focarMesAnoAtualDashboardVeiculos() {
+      const hojeIso = obterDataHojeIsoLocal();
+      const selAno = document.getElementById('filtroDashVeicAno');
+      const selMes = document.getElementById('filtroDashVeicMes');
+      if (selAno) {
+        const anoAtual = hojeIso.substring(0, 4);
+        if (!Array.from(selAno.options).some(o => o.value === anoAtual)) {
+          const opt = document.createElement('option');
+          opt.value = anoAtual;
+          opt.textContent = anoAtual;
+          selAno.prepend(opt);
+        }
+        selAno.value = anoAtual;
+      }
+      if (selMes) {
+        selMes.value = hojeIso.substring(5, 7);
+      }
+      atualizarDashboardVeiculos();
+    }
+
+    function obterKmAtualPorPlaca(placa) {
+      const p = String(placa || '').trim().toUpperCase();
+      let maxKm = 0;
+
+      (listaViagensFrotas || []).forEach(v => {
+        if (String(v.placa || '').trim().toUpperCase() === p) {
+          const kmIni = Number(v.km_inicial) || 0;
+          const kmFim = Number(v.km_final) || 0;
+          if (kmIni > maxKm) maxKm = kmIni;
+          if (kmFim > maxKm) maxKm = kmFim;
+        }
+      });
+
+      (listaManutencoes || []).forEach(m => {
+        if (String(m.placa || '').trim().toUpperCase() === p) {
+          const kmM = Number(m.km) || 0;
+          if (kmM > maxKm) maxKm = kmM;
+        }
+      });
+
+      (listaCombustivel || []).forEach(c => {
+        if (String(c.placa || '').trim().toUpperCase() === p) {
+          const obsMatch = String(c.observacao || '').match(/(\d+(?:[.,]\d+)?)\s*km/i);
+          if (obsMatch) {
+            const kmObs = parseFloat(obsMatch[1].replace(',', '.')) || 0;
+            if (kmObs > maxKm) maxKm = kmObs;
+          }
+        }
+      });
+
+      return maxKm;
+    }
+
+    function calcularAlertasManutencaoPreventiva() {
+      const alertas = [];
+      const placasMap = new Map();
+
+      (listaVeiculosFrota || []).forEach(f => {
+        const p = String(f.placa || '').trim().toUpperCase();
+        if (p) {
+          placasMap.set(p, {
+            placa: p,
+            veiculo: String(f.descricao || '').trim() || 'Veículo',
+            tipo: String(f.tipo || '').trim()
+          });
+        }
+      });
+
+      [...(listaManutencoes || []), ...(listaCombustivel || []), ...(listaViagensFrotas || [])].forEach(item => {
+        const p = String(item.placa || '').trim().toUpperCase();
+        if (p && !placasMap.has(p)) {
+          placasMap.set(p, {
+            placa: p,
+            veiculo: String(item.veiculo || '').trim() || 'Veículo',
+            tipo: String(item.tipo || '').trim()
+          });
+        }
+      });
+
+      const manutOrdenadas = [...(listaManutencoes || [])].sort((a, b) => {
+        const dA = parseDateToYMD(a.data);
+        const dB = parseDateToYMD(b.data);
+        if (dA !== dB) return dB.localeCompare(dA);
+        return (Number(b.id) || 0) - (Number(a.id) || 0);
+      });
+
+      placasMap.forEach((info, placa) => {
+        const tipoNorm = (info.tipo + ' ' + info.veiculo).toLowerCase();
+        const isMoto = tipoNorm.includes('moto') || tipoNorm.includes('motocicleta');
+        const isCaminhao = tipoNorm.includes('caminh') || tipoNorm.includes('truck') || tipoNorm.includes('cavalo');
+
+        const kmAtual = obterKmAtualPorPlaca(placa);
+        const manutsPlaca = manutOrdenadas.filter(m => String(m.placa || '').trim().toUpperCase() === placa);
+
+        let intervaloOleo = 10000;
+        let margemOleo = 1000;
+        if (isMoto) {
+          intervaloOleo = 1000;
+          margemOleo = 200;
+        } else if (isCaminhao) {
+          intervaloOleo = 15000;
+          margemOleo = 1500;
+        }
+
+        const ultimaOleo = manutsPlaca.find(m => {
+          const txt = `${m.descricao_servico || ''} ${m.observacao || ''}`.toLowerCase();
+          return txt.includes('oleo') || txt.includes('óleo') || txt.includes('lubrific');
+        });
+
+        if (ultimaOleo) {
+          const kmUltOleo = Number(ultimaOleo.km) || 0;
+          const proxKmOleo = kmUltOleo + intervaloOleo;
+          const restanteOleo = proxKmOleo - kmAtual;
+          if (kmAtual > 0 && restanteOleo <= margemOleo) {
+            alertas.push({
+              placa,
+              veiculo: info.veiculo,
+              servico: `Troca de Óleo (${intervaloOleo.toLocaleString('pt-BR')} km)`,
+              kmAtual,
+              proxKm: proxKmOleo,
+              restante: restanteOleo,
+              vencido: restanteOleo <= 0
+            });
+          }
+        }
+
+        if (!isMoto && !isCaminhao) {
+          const intervaloCorreia = 60000;
+          const margemCorreia = 5000;
+          const ultimaCorreia = manutsPlaca.find(m => {
+            const txt = `${m.descricao_servico || ''} ${m.observacao || ''}`.toLowerCase();
+            return txt.includes('correia') || txt.includes('corrente') || txt.includes('dentada') || txt.includes('comando');
+          });
+
+          if (ultimaCorreia) {
+            const kmUltCorr = Number(ultimaCorreia.km) || 0;
+            const proxKmCorr = kmUltCorr + intervaloCorreia;
+            const restanteCorr = proxKmCorr - kmAtual;
+            if (kmAtual > 0 && restanteCorr <= margemCorreia) {
+              alertas.push({
+                placa,
+                veiculo: info.veiculo,
+                servico: 'Correia Dentada / Corrente de Comando (60.000 km)',
+                kmAtual,
+                proxKm: proxKmCorr,
+                restante: restanteCorr,
+                vencido: restanteCorr <= 0
+              });
+            }
+          }
+        }
+      });
+
+      return alertas.sort((a, b) => a.restante - b.restante);
+    }
+
+    function atualizarDashboardVeiculos() {
+      const hojeIso = obterDataHojeIsoLocal();
+      const anoSel = document.getElementById('filtroDashVeicAno')?.value || hojeIso.substring(0, 4);
+      const mesSel = document.getElementById('filtroDashVeicMes')?.value || hojeIso.substring(5, 7);
+      const periodoChave = `${anoSel}-${mesSel}`;
+
+      const alertas = calcularAlertasManutencaoPreventiva();
+      const gridAlertas = document.getElementById('gridAlertasManutencao');
+      const badgeAlertas = document.getElementById('badgeQtdAlertasManut');
+      const kpiAlertas = document.getElementById('dvKpiTotalAlertas');
+
+      if (badgeAlertas) badgeAlertas.innerText = `${alertas.length} alerta(s)`;
+      if (kpiAlertas) kpiAlertas.innerText = String(alertas.length);
+
+      if (gridAlertas) {
+        if (alertas.length === 0) {
+          gridAlertas.innerHTML = `
+            <div class="col-span-full text-center py-5 text-slate-400 text-xs font-semibold bg-slate-50 rounded-xl border border-dashed border-slate-200">
+              Nenhum alerta de manutenção próximo ou vencido no momento.
+            </div>
+          `;
+        } else {
+          gridAlertas.innerHTML = alertas.map(al => {
+            const corCard = al.vencido
+              ? 'border-rose-300 bg-rose-50/50 text-rose-900'
+              : 'border-amber-300 bg-amber-50/40 text-amber-900';
+            const tagStatus = al.vencido
+              ? `<span class="px-2 py-0.5 rounded-full text-[10px] font-bold bg-rose-600 text-white">Vencido (${formatarNumeroBr(Math.abs(al.restante), 0)} km)</span>`
+              : `<span class="px-2 py-0.5 rounded-full text-[10px] font-bold bg-amber-500 text-white">Faltam ${formatarNumeroBr(al.restante, 0)} km</span>`;
+
+            return `
+              <div class="rounded-xl border ${corCard} p-3 shadow-sm space-y-1.5">
+                <div class="flex items-center justify-between gap-2">
+                  <div class="flex items-center gap-1.5 min-w-0">
+                    <span class="font-mono text-[11px] font-black px-2 py-0.5 rounded bg-slate-900 text-white shrink-0">${al.placa}</span>
+                    <span class="text-xs font-extrabold text-slate-900 truncate">${al.veiculo}</span>
+                  </div>
+                  ${tagStatus}
+                </div>
+                <p class="text-xs font-bold text-slate-800">${al.servico}</p>
+                <div class="flex items-center justify-between text-[11px] text-slate-600 pt-1 border-t border-slate-200/70">
+                  <span>KM Atual: <strong>${formatarNumeroBr(al.kmAtual, 0)} km</strong></span>
+                  <span>Próx. Troca: <strong>${formatarNumeroBr(al.proxKm, 0)} km</strong></span>
+                </div>
+              </div>
+            `;
+          }).join('');
+        }
+      }
+
+      const combAno = (listaCombustivel || []).filter(c => parseDateToYMD(c.data).startsWith(anoSel + '-'));
+      const combMes = combAno.filter(c => parseDateToYMD(c.data).startsWith(periodoChave + '-'));
+
+      const manutAno = (listaManutencoes || []).filter(m => parseDateToYMD(m.data).startsWith(anoSel + '-'));
+      const manutMes = manutAno.filter(m => parseDateToYMD(m.data).startsWith(periodoChave + '-'));
+
+      const totalCombMes = combMes.reduce((acc, c) => acc + (Number(c.valor) || 0), 0);
+      const totalLitrosMes = combMes.reduce((acc, c) => acc + (Number(c.litros) || 0), 0);
+      const totalManutMes = manutMes.reduce((acc, m) => acc + (Number(m.valor) || 0), 0);
+      const totalCombAno = combAno.reduce((acc, c) => acc + (Number(c.valor) || 0), 0);
+      const totalLitrosAno = combAno.reduce((acc, c) => acc + (Number(c.litros) || 0), 0);
+      const totalManutAno = manutAno.reduce((acc, m) => acc + (Number(m.valor) || 0), 0);
+      const precoMedioLitro = totalLitrosMes > 0 ? (totalCombMes / totalLitrosMes) : 0;
+
+      document.getElementById('dvKpiValorCombMes').innerText = formatCurrency(totalCombMes);
+      document.getElementById('dvKpiLitrosCombMes').innerText = `${formatarNumeroBr(totalLitrosMes, 1)} L abastecidos`;
+      document.getElementById('dvKpiValorManutMes').innerText = formatCurrency(totalManutMes);
+      document.getElementById('dvKpiQtdManutMes').innerText = `${manutMes.length} serviço(s) no período`;
+      document.getElementById('dvKpiCustoTotalMes').innerText = formatCurrency(totalCombMes + totalManutMes);
+      document.getElementById('dvKpiPrecoMedioLitro').innerText = formatCurrency(precoMedioLitro);
+
+      document.getElementById('subResumoManutPeriodo').innerText = `Referência: ${mesSel}/${anoSel}`;
+      document.getElementById('badgeResumoManutAno').innerText = `Ano ${anoSel}: ${formatCurrency(totalManutAno)}`;
+      document.getElementById('tbodyResumoManutPeriodo').innerHTML = `
+        <tr>
+          <td class="py-2 px-2.5 font-bold text-slate-800">Mês em foco (${mesSel}/${anoSel})</td>
+          <td class="py-2 px-2.5 text-right font-mono">${manutMes.length}</td>
+          <td class="py-2 px-2.5 text-right font-mono font-bold text-sky-700">${formatCurrency(totalManutMes)}</td>
+        </tr>
+        <tr>
+          <td class="py-2 px-2.5 font-bold text-slate-800">Acumulado no Ano (${anoSel})</td>
+          <td class="py-2 px-2.5 text-right font-mono">${manutAno.length}</td>
+          <td class="py-2 px-2.5 text-right font-mono font-bold text-slate-800">${formatCurrency(totalManutAno)}</td>
+        </tr>
+      `;
+
+      document.getElementById('subResumoCombPeriodo').innerText = `Referência: ${mesSel}/${anoSel}`;
+      document.getElementById('badgeResumoCombAno').innerText = `Ano ${anoSel}: ${formatCurrency(totalCombAno)}`;
+      document.getElementById('tbodyResumoCombPeriodo').innerHTML = `
+        <tr>
+          <td class="py-2 px-2.5 font-bold text-slate-800">Mês em foco (${mesSel}/${anoSel})</td>
+          <td class="py-2 px-2.5 text-right font-mono">${formatarNumeroBr(totalLitrosMes, 1)} L</td>
+          <td class="py-2 px-2.5 text-right font-mono font-bold text-amber-700">${formatCurrency(totalCombMes)}</td>
+        </tr>
+        <tr>
+          <td class="py-2 px-2.5 font-bold text-slate-800">Acumulado no Ano (${anoSel})</td>
+          <td class="py-2 px-2.5 text-right font-mono">${formatarNumeroBr(totalLitrosAno, 1)} L</td>
+          <td class="py-2 px-2.5 text-right font-mono font-bold text-slate-800">${formatCurrency(totalCombAno)}</td>
+        </tr>
+      `;
+
+      const preencherTabelaAgrupada = (tbodyId, listaBase, campoChave, labelVazio) => {
+        const tbody = document.getElementById(tbodyId);
+        if (!tbody) return;
+        const mapa = new Map();
+        listaBase.forEach(item => {
+          const chave = String(item[campoChave] || '').trim() || labelVazio;
+          const atual = mapa.get(chave) || { litros: 0, valor: 0 };
+          atual.litros += Number(item.litros) || 0;
+          atual.valor += Number(item.valor) || 0;
+          mapa.set(chave, atual);
+        });
+        const linhas = Array.from(mapa.entries()).sort((a, b) => b[1].valor - a[1].valor);
+        if (linhas.length === 0) {
+          tbody.innerHTML = '<tr><td colspan="3" class="py-4 text-center text-slate-400">Sem registros no período.</td></tr>';
+          return;
+        }
+        tbody.innerHTML = linhas.map(([chave, tot]) => `
+          <tr>
+            <td class="py-2 px-2 font-semibold text-slate-800">${chave}</td>
+            <td class="py-2 px-2 text-right font-mono">${formatarNumeroBr(tot.litros, 1)} L</td>
+            <td class="py-2 px-2 text-right font-mono font-bold text-emerald-700">${formatCurrency(tot.valor)}</td>
+          </tr>
+        `).join('');
+      };
+
+      preencherTabelaAgrupada('tbodyConsumoPorPosto', combMes, 'posto_de_abastecimento', 'Não informado');
+      preencherTabelaAgrupada('tbodyConsumoPorCombustivel', combMes, 'combustivel', 'Não informado');
+      preencherTabelaAgrupada('tbodyConsumoPorTipoVeiculo', combMes, 'tipo', 'Não informado');
+
+      const mapaVeiculos = new Map();
+      const garantirVeiculoResumo = (placa, veiculo, tipo) => {
+        const p = String(placa || '').trim().toUpperCase();
+        if (!p) return null;
+        if (!mapaVeiculos.has(p)) {
+          const cad = buscarVeiculoFrotaPorPlaca(p);
+          mapaVeiculos.set(p, {
+            placa: p,
+            veiculo: veiculo || (cad ? cad.descricao : '') || 'Veículo',
+            tipo: tipo || (cad ? cad.tipo : '') || '-',
+            litrosMes: 0,
+            combMes: 0,
+            manutMes: 0,
+            totalAno: 0
+          });
+        }
+        return mapaVeiculos.get(p);
+      };
+
+      combAno.forEach(c => {
+        const reg = garantirVeiculoResumo(c.placa, c.veiculo, c.tipo);
+        if (!reg) return;
+        const val = Number(c.valor) || 0;
+        const lit = Number(c.litros) || 0;
+        reg.totalAno += val;
+        if (parseDateToYMD(c.data).startsWith(periodoChave + '-')) {
+          reg.combMes += val;
+          reg.litrosMes += lit;
+        }
+      });
+
+      manutAno.forEach(m => {
+        const reg = garantirVeiculoResumo(m.placa, m.veiculo, m.tipo);
+        if (!reg) return;
+        const val = Number(m.valor) || 0;
+        reg.totalAno += val;
+        if (parseDateToYMD(m.data).startsWith(periodoChave + '-')) {
+          reg.manutMes += val;
+        }
+      });
+
+      const linhasVeic = Array.from(mapaVeiculos.values()).sort((a, b) => (b.combMes + b.manutMes) - (a.combMes + a.manutMes));
+      const badgeVeicQtd = document.getElementById('badgeResumoPorVeiculoQtd');
+      const tbodyVeic = document.getElementById('tbodyResumoPorVeiculo');
+
+      if (badgeVeicQtd) badgeVeicQtd.innerText = `${linhasVeic.length} veículo(s)`;
+      if (tbodyVeic) {
+        if (linhasVeic.length === 0) {
+          tbodyVeic.innerHTML = '<tr><td colspan="8" class="py-5 text-center text-slate-400">Nenhum gasto de veículo encontrado no período.</td></tr>';
+        } else {
+          tbodyVeic.innerHTML = linhasVeic.map(r => {
+            const totalMes = r.combMes + r.manutMes;
+            return `
+              <tr class="hover:bg-slate-50">
+                <td class="py-2 px-2.5 font-mono font-bold text-slate-900">${r.placa}</td>
+                <td class="py-2 px-2.5 font-semibold text-slate-800">${r.veiculo}</td>
+                <td class="py-2 px-2.5 text-slate-600">${r.tipo}</td>
+                <td class="py-2 px-2.5 text-right font-mono">${formatarNumeroBr(r.litrosMes, 1)} L</td>
+                <td class="py-2 px-2.5 text-right font-mono text-amber-700 font-semibold">${formatCurrency(r.combMes)}</td>
+                <td class="py-2 px-2.5 text-right font-mono text-sky-700 font-semibold">${formatCurrency(r.manutMes)}</td>
+                <td class="py-2 px-2.5 text-right font-mono font-bold text-emerald-700">${formatCurrency(totalMes)}</td>
+                <td class="py-2 px-2.5 text-right font-mono font-extrabold text-slate-900">${formatCurrency(r.totalAno)}</td>
+              </tr>
+            `;
+          }).join('');
+        }
+      }
+
+      lucide.createIcons();
+      setTimeout(setStreamlitFrameHeight, 120);
+    }
+
+    function focarDataHojeCarrosDia() {
+      const inputData = document.getElementById('filterDataCarrosDia');
+      if (inputData) {
+        inputData.value = obterDataHojeIsoLocal();
+        renderizarCardsCarrosNoDia();
+      }
+    }
+
+    function atualizarDashboardFrotas() {
+      const totalViagens = listaViagensFrotas.length;
+      const viagensAbertas = listaViagensFrotas.filter(isViagemEmAberto);
+      const viagensConcluidas = listaViagensFrotas.filter(v => !isViagemEmAberto(v));
+
+      let kmTotalRodado = 0;
+      viagensConcluidas.forEach(v => {
+        const kmPerc = Number(v.km_percorrido);
+        if (!isNaN(kmPerc) && kmPerc > 0) {
+          kmTotalRodado += kmPerc;
+        } else {
+          const diff = (Number(v.km_final) || 0) - (Number(v.km_inicial) || 0);
+          if (diff > 0) kmTotalRodado += diff;
+        }
+      });
+
+      const mediaKm = viagensConcluidas.length > 0 ? (kmTotalRodado / viagensConcluidas.length) : 0;
+      const pctConcluidas = totalViagens > 0 ? Math.round((viagensConcluidas.length / totalViagens) * 100) : 0;
+
+      document.getElementById('headerTotalRegistros').innerText = totalViagens.toLocaleString('pt-BR');
+      document.getElementById('kpiTotalViagens').innerText = totalViagens.toLocaleString('pt-BR');
+      document.getElementById('kpiVeiculosAbertos').innerText = viagensAbertas.length.toLocaleString('pt-BR');
+      document.getElementById('kpiKmTotalRodado').innerText = formatarNumeroBr(kmTotalRodado, 1) + ' km';
+      document.getElementById('kpiMediaKmViagem').innerText = formatarNumeroBr(mediaKm, 1) + ' km';
+      document.getElementById('kpiViagensConcluidas').innerText = viagensConcluidas.length.toLocaleString('pt-BR');
+      document.getElementById('kpiViagensConcluidasPct').innerText = pctConcluidas + '%';
+
+      renderizarCardsVeiculosEmAberto(viagensAbertas);
+      renderizarCardsCarrosNoDia();
+      lucide.createIcons();
+      setTimeout(setStreamlitFrameHeight, 150);
+    }
+
+    function renderizarCardsVeiculosEmAberto(viagensAbertas) {
+      const grid = document.getElementById('gridVeiculosEmAberto');
+      const badge = document.getElementById('badgeQtdEmTransito');
+      if (!grid) return;
+
+      if (badge) badge.innerText = `${viagensAbertas.length} em rota`;
+
+      if (viagensAbertas.length === 0) {
+        grid.innerHTML = `
+          <div class="col-span-full text-center py-5 text-slate-400 text-xs font-semibold bg-slate-50 rounded-xl border border-dashed border-slate-200">
+            Nenhum veículo em trânsito no momento. Todas as rotas foram encerradas.
+          </div>
+        `;
+        return;
+      }
+
+      grid.innerHTML = viagensAbertas.map(v => {
+        const hrIni = v.hora_inicial ? String(v.hora_inicial).substring(0, 5) : '--:--';
+        return `
+          <div class="rounded-xl border border-amber-300 bg-amber-50/40 p-3 shadow-sm flex flex-col justify-between gap-2 hover:shadow transition">
+            <div class="space-y-1.5">
+              <div class="flex items-center justify-between gap-1.5">
+                <div class="flex items-center gap-1.5 min-w-0">
+                  <span class="font-mono text-[11px] font-black px-2 py-0.5 rounded bg-slate-900 text-white shrink-0">
+                    ${v.placa || 'S/ PLACA'}
+                  </span>
+                  <span class="text-xs font-extrabold text-slate-900 truncate" title="${v.veiculo || ''}">${v.veiculo || 'Veículo'}</span>
+                </div>
+                <span class="inline-flex items-center gap-1 px-1.5 py-0.5 rounded-full text-[9px] font-bold bg-amber-100 text-amber-800 border border-amber-300 shrink-0">
+                  <span class="w-1.5 h-1.5 rounded-full bg-amber-600 animate-ping"></span>
+                  Rota
+                </span>
+              </div>
+
+              <div class="grid grid-cols-2 gap-x-2 gap-y-1 text-[11px] bg-white px-2.5 py-2 rounded-lg border border-amber-200/70">
+                <div class="truncate">
+                  <span class="text-[9px] font-bold text-slate-400 uppercase">Condutor: </span>
+                  <span class="font-bold text-slate-800">${v.condutor || '-'}</span>
+                </div>
+                <div class="truncate">
+                  <span class="text-[9px] font-bold text-slate-400 uppercase">Destino: </span>
+                  <span class="font-semibold text-slate-700">${v.destino || '-'}</span>
+                </div>
+                <div>
+                  <span class="text-[9px] font-bold text-slate-400 uppercase">Saída: </span>
+                  <span class="font-semibold text-slate-700">${dataIsoParaPtBr(v.data_inicial)} ${hrIni}</span>
+                </div>
+                <div class="text-right">
+                  <span class="text-[9px] font-bold text-slate-400 uppercase">Km Ini: </span>
+                  <span class="font-mono font-bold text-sky-700">${formatarNumeroBr(v.km_inicial, 0)}</span>
+                </div>
+              </div>
+            </div>
+
+            <button type="button" onclick="abrirModalEditarViagem(${v.id}, true)"
+              class="w-full py-1.5 px-2.5 rounded-lg bg-amber-600 hover:bg-amber-700 text-white text-[11px] font-bold transition flex items-center justify-center gap-1.5 cursor-pointer">
+              <i data-lucide="check-square" class="w-3.5 h-3.5"></i>
+              Fechar / Editar Viagem
+            </button>
+          </div>
+        `;
+      }).join('');
+    }
+
+    function renderizarCardsCarrosNoDia() {
+      const grid = document.getElementById('gridCarrosUtilizadosDia');
+      const badge = document.getElementById('badgeQtdCarrosDia');
+      const inputData = document.getElementById('filterDataCarrosDia');
+      if (!grid || !inputData) return;
+
+      const dataFoco = inputData.value || obterDataHojeIsoLocal();
+
+      const viagensDoDia = listaViagensFrotas.filter(v => {
+        const dtIni = parseDateToYMD(v.data_inicial);
+        const dtFim = parseDateToYMD(v.data_final);
+        return dtIni === dataFoco || dtFim === dataFoco;
+      });
+
+      if (badge) {
+        badge.innerText = `${viagensDoDia.length} viagem(ns) em ${dataIsoParaPtBr(dataFoco)}`;
+      }
+
+      if (viagensDoDia.length === 0) {
+        grid.innerHTML = `
+          <div class="col-span-full text-center py-5 text-slate-400 text-xs font-semibold bg-slate-50 rounded-xl border border-dashed border-slate-200">
+            Nenhum carro utilizado na data ${dataIsoParaPtBr(dataFoco)}.
+          </div>
+        `;
+        lucide.createIcons();
+        setTimeout(setStreamlitFrameHeight, 100);
+        return;
+      }
+
+      grid.innerHTML = viagensDoDia.map(v => {
+        const aberto = isViagemEmAberto(v);
+        const hrIni = v.hora_inicial ? String(v.hora_inicial).substring(0, 5) : '--:--';
+        const hrFim = v.hora_final ? String(v.hora_final).substring(0, 5) : '--:--';
+        const kmPerc = Number(v.km_percorrido) > 0
+          ? Number(v.km_percorrido)
+          : (!aberto ? Math.max(0, (Number(v.km_final) || 0) - (Number(v.km_inicial) || 0)) : 0);
+
+        const badgeStatus = aberto
+          ? `<span class="px-1.5 py-0.5 rounded-full text-[9px] font-bold bg-amber-100 text-amber-800 border border-amber-300 shrink-0">Aberto</span>`
+          : `<span class="px-1.5 py-0.5 rounded-full text-[9px] font-bold bg-emerald-100 text-emerald-800 border border-emerald-300 shrink-0">Concluída</span>`;
+
+        const borderClass = aberto ? 'border-amber-200 bg-amber-50/20' : 'border-slate-200 bg-white';
+
+        return `
+          <div class="rounded-xl border ${borderClass} p-3 shadow-sm flex flex-col justify-between gap-2 hover:shadow transition">
+            <div class="space-y-1.5">
+              <div class="flex items-center justify-between gap-1.5">
+                <div class="flex items-center gap-1.5 min-w-0">
+                  <span class="font-mono text-[11px] font-black px-2 py-0.5 rounded bg-sky-700 text-white shrink-0">
+                    ${v.placa || 'S/ PLACA'}
+                  </span>
+                  <span class="text-xs font-extrabold text-slate-900 truncate" title="${v.veiculo || ''}">${v.veiculo || 'Veículo'}</span>
+                </div>
+                ${badgeStatus}
+              </div>
+
+              <div class="grid grid-cols-2 gap-x-2 gap-y-1 text-[11px] bg-slate-50 px-2.5 py-2 rounded-lg border border-slate-200/70">
+                <div class="truncate">
+                  <span class="text-[9px] font-bold text-slate-400 uppercase">Condutor: </span>
+                  <span class="font-bold text-slate-800">${v.condutor || '-'}</span>
+                </div>
+                <div class="truncate">
+                  <span class="text-[9px] font-bold text-slate-400 uppercase">Destino: </span>
+                  <span class="font-semibold text-slate-700">${v.destino || '-'}</span>
+                </div>
+                <div>
+                  <span class="text-[9px] font-bold text-slate-400 uppercase">Saída: </span>
+                  <span class="font-semibold text-slate-700">${hrIni}</span>
+                </div>
+                <div>
+                  <span class="text-[9px] font-bold text-slate-400 uppercase">Retorno: </span>
+                  <span class="font-semibold text-slate-700">${v.data_final ? hrFim : 'Em rota'}</span>
+                </div>
+                <div>
+                  <span class="text-[9px] font-bold text-slate-400 uppercase">Km: </span>
+                  <span class="font-mono font-semibold text-slate-700">${formatarNumeroBr(v.km_inicial, 0)}→${v.km_final ? formatarNumeroBr(v.km_final, 0) : '...'}</span>
+                </div>
+                <div class="text-right">
+                  <span class="text-[9px] font-bold text-slate-400 uppercase">Rodado: </span>
+                  <span class="font-mono font-bold text-emerald-700">${aberto ? '-' : formatarNumeroBr(kmPerc, 1) + ' km'}</span>
+                </div>
+              </div>
+            </div>
+
+            <button type="button" onclick="abrirModalEditarViagem(${v.id}, ${aberto})"
+              class="w-full py-1 px-2.5 rounded-lg border border-slate-300 bg-white hover:bg-slate-50 text-slate-700 text-[11px] font-bold transition flex items-center justify-center gap-1 cursor-pointer">
+              <i data-lucide="edit-2" class="w-3 h-3 text-sky-600"></i>
+              ${aberto ? 'Fechar / Editar' : 'Editar'}
+            </button>
+          </div>
+        `;
+      }).join('');
+
+      lucide.createIcons();
+      setTimeout(setStreamlitFrameHeight, 100);
+    }
+
+    function abrirModalEditarViagem(idViagem, sugerirFechamentoAgora = false) {
+      const v = listaViagensFrotas.find(item => Number(item.id) === Number(idViagem));
+      if (!v) return;
+
+      document.getElementById('editViagemId').value = v.id;
+      document.getElementById('editViagemPlaca').value = v.placa || '';
+      document.getElementById('editViagemVeiculo').value = v.veiculo || '';
+      document.getElementById('editViagemRegistro').value = v.registro_de_viagem || '';
+      document.getElementById('editViagemCondutor').value = v.condutor || '';
+      document.getElementById('editViagemDestino').value = v.destino || '';
+      document.getElementById('editViagemDataIni').value = parseDateToYMD(v.data_inicial) || obterDataHojeIsoLocal();
+      document.getElementById('editViagemHoraIni').value = v.hora_inicial ? String(v.hora_inicial).substring(0, 5) : '';
+      document.getElementById('editViagemKmIni').value = v.km_inicial !== null && v.km_inicial !== undefined ? v.km_inicial : '';
+
+      const dtFimExistente = parseDateToYMD(v.data_final);
+      const hrFimExistente = v.hora_final ? String(v.hora_final).substring(0, 5) : '';
+
+      document.getElementById('editViagemDataFim').value = dtFimExistente || (sugerirFechamentoAgora ? obterDataHojeIsoLocal() : '');
+      document.getElementById('editViagemHoraFim').value = hrFimExistente || (sugerirFechamentoAgora ? obterHoraAgoraLocal() : '');
+      document.getElementById('editViagemKmFim').value = (v.km_final !== null && v.km_final !== undefined && Number(v.km_final) > 0) ? v.km_final : '';
+
+      recalcularMetricasViagemModal();
+      const modal = document.getElementById('modalEditarViagem');
+      modal.classList.remove('hidden');
+      modal.scrollTop = 0;
+      window.scrollTo({ top: 0, behavior: 'smooth' });
+      try { window.parent.scrollTo({ top: 0, behavior: 'smooth' }); } catch (e) { }
+      lucide.createIcons();
+    }
+
+    function fecharModalEditarViagem() {
+      document.getElementById('modalEditarViagem').classList.add('hidden');
+    }
+
+    function recalcularMetricasViagemModal() {
+      const kmIni = parseFloat(document.getElementById('editViagemKmIni').value) || 0;
+      const kmFimRaw = document.getElementById('editViagemKmFim').value;
+      const kmFim = kmFimRaw !== '' ? parseFloat(kmFimRaw) : null;
+
+      if (kmFim !== null && !isNaN(kmFim) && kmFim >= kmIni) {
+        const diff = kmFim - kmIni;
+        document.getElementById('editViagemKmPercorrido').value = formatarNumeroBr(diff, 1) + ' km';
+      } else {
+        document.getElementById('editViagemKmPercorrido').value = 'Em aberto';
+      }
+
+      const dtIni = document.getElementById('editViagemDataIni').value;
+      const hrIni = document.getElementById('editViagemHoraIni').value;
+      const dtFim = document.getElementById('editViagemDataFim').value;
+      const hrFim = document.getElementById('editViagemHoraFim').value;
+
+      if (dtIni && hrIni && dtFim && hrFim) {
+        const inicioMs = new Date(`${dtIni}T${hrIni}:00`).getTime();
+        const fimMs = new Date(`${dtFim}T${hrFim}:00`).getTime();
+        if (!isNaN(inicioMs) && !isNaN(fimMs) && fimMs >= inicioMs) {
+          const totalMin = Math.floor((fimMs - inicioMs) / 60000);
+          const horas = Math.floor(totalMin / 60);
+          const mins = totalMin % 60;
+          document.getElementById('editViagemTempoUso').value = `${String(horas).padStart(2, '0')}h ${String(mins).padStart(2, '0')}min`;
+        } else {
+          document.getElementById('editViagemTempoUso').value = '-';
+        }
+      } else {
+        document.getElementById('editViagemTempoUso').value = '-';
+      }
+    }
+
+    async function salvarEdicaoViagem(e) {
+      e.preventDefault();
+
+      const id = Number(document.getElementById('editViagemId').value);
+      const placa = document.getElementById('editViagemPlaca').value.trim().toUpperCase();
+      const veiculo = document.getElementById('editViagemVeiculo').value.trim();
+      const registro_de_viagem = document.getElementById('editViagemRegistro').value.trim();
+      const condutor = document.getElementById('editViagemCondutor').value.trim();
+      const destino = document.getElementById('editViagemDestino').value.trim();
+      const data_inicial = document.getElementById('editViagemDataIni').value;
+      const hora_inicial = document.getElementById('editViagemHoraIni').value;
+      const km_inicial = parseFloat(document.getElementById('editViagemKmIni').value) || 0;
+
+      const data_final = document.getElementById('editViagemDataFim').value || null;
+      const hora_final = document.getElementById('editViagemHoraFim').value || null;
+      const kmFimStr = document.getElementById('editViagemKmFim').value;
+      const km_final = kmFimStr !== '' ? parseFloat(kmFimStr) : null;
+
+      if (km_final !== null && km_final < km_inicial) {
+        alert('⛔ O Km Final não pode ser menor que o Km Inicial.');
+        return;
+      }
+
+      const km_percorrido = (km_final !== null && km_final >= km_inicial) ? Number((km_final - km_inicial).toFixed(2)) : 0;
+      const tempoRaw = document.getElementById('editViagemTempoUso').value;
+      const tempo_de_uso = (tempoRaw && tempoRaw !== '-') ? tempoRaw : null;
+
+      const payload = {
+        acao: 'editar_viagem',
+        id,
+        placa,
+        veiculo,
+        registro_de_viagem,
+        condutor,
+        destino,
+        data_inicial,
+        hora_inicial,
+        km_inicial,
+        data_final,
+        hora_final,
+        km_final,
+        km_percorrido,
+        tempo_de_uso
+      };
+
+      const btn = document.getElementById('btnSalvarEdicaoViagem');
+      if (btn) btn.disabled = true;
+
+      try {
+        const res = await fetch(BACKEND_API_URL, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json; charset=utf-8' },
+          body: new Blob([JSON.stringify(payload)], { type: 'application/json; charset=utf-8' })
+        });
+        const data = await res.json();
+        if (!res.ok || data.status !== 'success') {
+          throw new Error(data.detail || data.message || 'Erro ao salvar viagem.');
+        }
+
+        const idx = listaViagensFrotas.findIndex(item => Number(item.id) === id);
+        if (idx !== -1) {
+          listaViagensFrotas[idx] = { ...listaViagensFrotas[idx], ...payload };
+        }
+
+        fecharModalEditarViagem();
+        atualizarDashboardFrotas();
+        filtrarHistoricoViagens();
+      } catch (err) {
+        alert('❌ Falha ao atualizar viagem:\n' + err.message);
+      } finally {
+        if (btn) btn.disabled = false;
+      }
+    }
+
+    function limparFiltrosPesquisaViagens() {
+      document.getElementById('pesqViagemData').value = '';
+      document.getElementById('pesqViagemPlaca').value = '';
+      filtrarHistoricoViagens();
+    }
+
+    function filtrarHistoricoViagens() {
+      const tbody = document.getElementById('tbodyPesquisaViagens');
+      const badgeTotal = document.getElementById('badgeTotalPesquisaViagens');
+      const badgeKm = document.getElementById('badgeKmPesquisaViagens');
+      if (!tbody) return;
+
+      const dtFiltro = document.getElementById('pesqViagemData')?.value || '';
+      const placaFiltro = (document.getElementById('pesqViagemPlaca')?.value || '').trim().toUpperCase();
+
+      const filtradas = listaViagensFrotas.filter(v => {
+        if (dtFiltro) {
+          const dtIni = parseDateToYMD(v.data_inicial);
+          const dtFim = parseDateToYMD(v.data_final);
+          if (dtIni !== dtFiltro && dtFim !== dtFiltro) return false;
+        }
+
+        if (placaFiltro) {
+          const p = String(v.placa || '').trim().toUpperCase();
+          if (!p.includes(placaFiltro)) return false;
+        }
+
+        return true;
+      });
+
+      let somaKm = 0;
+      filtradas.forEach(v => {
+        if (!isViagemEmAberto(v)) {
+          const kp = Number(v.km_percorrido) > 0
+            ? Number(v.km_percorrido)
+            : Math.max(0, (Number(v.km_final) || 0) - (Number(v.km_inicial) || 0));
+          somaKm += kp;
+        }
+      });
+
+      if (badgeTotal) badgeTotal.innerText = `${filtradas.length} registro(s)`;
+      if (badgeKm) badgeKm.innerText = `${formatarNumeroBr(somaKm, 1)} km`;
+
+      if (filtradas.length === 0) {
+        tbody.innerHTML = '<tr><td colspan="11" class="text-center py-6 text-slate-400 font-semibold">Nenhuma viagem encontrada para os filtros aplicados.</td></tr>';
+        return;
+      }
+
+      tbody.innerHTML = filtradas.slice(0, 150).map(v => {
+        const aberto = isViagemEmAberto(v);
+        const hrIni = v.hora_inicial ? String(v.hora_inicial).substring(0, 5) : '';
+        const hrFim = v.hora_final ? String(v.hora_final).substring(0, 5) : '';
+        const kmPerc = Number(v.km_percorrido) > 0
+          ? Number(v.km_percorrido)
+          : (!aberto ? Math.max(0, (Number(v.km_final) || 0) - (Number(v.km_inicial) || 0)) : 0);
+
+        const statusBadge = aberto
+          ? '<span class="px-2 py-0.5 rounded-full text-[10px] font-bold bg-amber-100 text-amber-800">Em Aberto</span>'
+          : '<span class="px-2 py-0.5 rounded-full text-[10px] font-bold bg-emerald-100 text-emerald-800">Concluída</span>';
+
+        return `
+          <tr class="hover:bg-slate-50 transition">
+            <td class="py-2 px-2.5">${statusBadge}</td>
+            <td class="py-2 px-2.5 font-mono font-bold text-slate-900">${v.placa || '-'}</td>
+            <td class="py-2 px-2.5 font-medium text-slate-700">${v.veiculo || '-'}</td>
+            <td class="py-2 px-2.5 font-bold text-sky-900">${v.condutor || '-'}</td>
+            <td class="py-2 px-2.5 text-slate-600">${v.destino || '-'}</td>
+            <td class="py-2 px-2.5 whitespace-nowrap">${dataIsoParaPtBr(v.data_inicial)} ${hrIni}</td>
+            <td class="py-2 px-2.5 whitespace-nowrap">${v.data_final ? dataIsoParaPtBr(v.data_final) + ' ' + hrFim : '-'}</td>
+            <td class="py-2 px-2.5 text-right font-mono">${formatarNumeroBr(v.km_inicial, 0)} / ${v.km_final ? formatarNumeroBr(v.km_final, 0) : '...'}</td>
+            <td class="py-2 px-2.5 text-right font-mono font-bold text-emerald-700">${aberto ? '-' : formatarNumeroBr(kmPerc, 1) + ' km'}</td>
+            <td class="py-2 px-2.5 whitespace-nowrap">${v.tempo_de_uso || '-'}</td>
+            <td class="py-2 px-2.5 text-center">
+              <button type="button" onclick="abrirModalEditarViagem(${v.id}, ${aberto})"
+                class="px-2 py-1 rounded bg-sky-50 hover:bg-sky-100 text-sky-700 font-bold text-[10px] border border-sky-200 cursor-pointer">
+                Editar
+              </button>
+            </td>
+          </tr>
+        `;
+      }).join('');
+
+      setTimeout(setStreamlitFrameHeight, 100);
+    }
+
+    function abrirModalPostos() {
+      renderizarTabelaPostosModal();
+      const modal = document.getElementById('modalPostosAbastecimento');
+      modal.classList.remove('hidden');
+      modal.scrollTop = 0;
+      window.scrollTo({ top: 0, behavior: 'smooth' });
+      try { window.parent.scrollTo({ top: 0, behavior: 'smooth' }); } catch (e) { }
+      lucide.createIcons();
+    }
+
+    function fecharModalPostos() {
+      document.getElementById('modalPostosAbastecimento').classList.add('hidden');
+    }
+
+    function renderizarTabelaPostosModal() {
+      const tbody = document.getElementById('tbodyPostosModal');
+      if (!tbody) return;
+
+      const lista = listaPostosAbastecimento || [];
+      if (lista.length === 0) {
+        tbody.innerHTML = '<tr><td colspan="4" class="py-5 text-center text-slate-400 font-semibold">Nenhum posto cadastrado ainda.</td></tr>';
+        return;
+      }
+
+      tbody.innerHTML = lista.map(p => `
+        <tr class="hover:bg-slate-50">
+          <td class="py-2 px-3 font-bold text-slate-800">${p.nome || '-'}</td>
+          <td class="py-2 px-3 text-slate-600">${p.cidade || '-'}</td>
+          <td class="py-2 px-3 text-slate-500">${p.observacao || '-'}</td>
+          <td class="py-2 px-3 text-right">
+            <button type="button" onclick="excluirPostoAbastecimento(${p.id})"
+              class="px-2 py-0.5 rounded bg-rose-50 text-rose-700 hover:bg-rose-100 font-bold text-[10px] cursor-pointer">
+              Excluir
+            </button>
+          </td>
+        </tr>
+      `).join('');
+    }
+
+    async function salvarPostoAbastecimento(e) {
+      e.preventDefault();
+      const nome = document.getElementById('postoNome').value.trim();
+      const cidade = document.getElementById('postoCidade').value.trim();
+      const observacao = document.getElementById('postoObservacao').value.trim();
+      if (!nome) return;
+
+      const btn = document.getElementById('btnSalvarPosto');
+      if (btn) btn.disabled = true;
+
+      try {
+        const res = await fetch(BACKEND_API_URL, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json; charset=utf-8' },
+          body: new Blob([JSON.stringify({
+            acao: 'inserir_posto',
+            nome,
+            cidade,
+            observacao
+          })], { type: 'application/json; charset=utf-8' })
+        });
+        const data = await res.json();
+        if (!res.ok || data.status !== 'success') {
+          throw new Error(data.detail || data.message || 'Erro ao cadastrar posto.');
+        }
+
+        if (Array.isArray(data.postos)) {
+          listaPostosAbastecimento = data.postos;
+          dadosDashbordFrota.postos = data.postos;
+        } else {
+          listaPostosAbastecimento.push({ id: data.id || Date.now(), nome, cidade, observacao });
+        }
+
+        document.getElementById('formCadastroPosto').reset();
+        popularDatalistPostosAbastecimento();
+        renderizarTabelaPostosModal();
+        document.getElementById('combPosto').value = nome;
+      } catch (err) {
+        alert('❌ Erro ao cadastrar posto:\n' + err.message);
+      } finally {
+        if (btn) btn.disabled = false;
+      }
+    }
+
+    async function excluirPostoAbastecimento(id) {
+      if (!confirm('Deseja realmente excluir este posto de abastecimento?')) return;
+
+      try {
+        const res = await fetch(BACKEND_API_URL, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json; charset=utf-8' },
+          body: new Blob([JSON.stringify({ acao: 'excluir_posto', id: Number(id) })], { type: 'application/json; charset=utf-8' })
+        });
+        const data = await res.json();
+        if (!res.ok || data.status !== 'success') {
+          throw new Error(data.detail || data.message || 'Erro ao excluir posto.');
+        }
+
+        listaPostosAbastecimento = listaPostosAbastecimento.filter(x => Number(x.id) !== Number(id));
+        dadosDashbordFrota.postos = listaPostosAbastecimento;
+        popularDatalistPostosAbastecimento();
+        renderizarTabelaPostosModal();
+      } catch (err) {
+        alert('❌ Erro ao excluir posto:\n' + err.message);
+      }
+    }
+
+    function aoSelecionarPlacaCombustivel() {
+      const placaInput = document.getElementById('combPlaca');
+      const veiculoInput = document.getElementById('combVeiculo');
+      const tipoInput = document.getElementById('combTipo');
+      if (!placaInput) return;
+
+      const achado = buscarVeiculoFrotaPorPlaca(placaInput.value);
+      if (achado) {
+        if (veiculoInput && achado.descricao) veiculoInput.value = achado.descricao;
+        if (tipoInput && achado.tipo) tipoInput.value = achado.tipo;
+      }
+    }
+
+    function inicializarFormularioCombustivel() {
+      const editId = document.getElementById('combEditId')?.value;
+      if (editId) return;
+      const dtEl = document.getElementById('combData');
+      if (dtEl && !dtEl.value) dtEl.value = obterDataHojeIsoLocal();
+      const motEl = document.getElementById('combMotorista');
+      if (motEl && !motEl.value && operadorLogado) motEl.value = operadorLogado;
+      popularDatalistPlacasFrota();
+      popularDatalistMotoristasUsuarios();
+      popularDatalistPostosAbastecimento();
+    }
+
+    function limparFormularioCombustivel() {
+      document.getElementById('combEditId').value = '';
+      document.getElementById('formControleCombustivel').reset();
+      document.getElementById('combData').value = obterDataHojeIsoLocal();
+      document.getElementById('combMotorista').value = operadorLogado || '';
+      document.getElementById('badgeModoCombustivel').textContent = 'Modo: Novo Abastecimento';
+      document.getElementById('badgeModoCombustivel').className = 'px-3 py-1 rounded-full text-xs font-bold bg-amber-100 text-amber-800';
+      document.getElementById('btnSalvarCombustivelText').textContent = 'Salvar Abastecimento';
+    }
+
+    function prepararEdicaoCombustivel(id) {
+      const item = (listaCombustivel || []).find(c => Number(c.id) === Number(id));
+      if (!item) return;
+
+      document.getElementById('combEditId').value = item.id;
+      document.getElementById('combData').value = parseDateToYMD(item.data) || obterDataHojeIsoLocal();
+      document.getElementById('combPlaca').value = item.placa || '';
+      document.getElementById('combVeiculo').value = item.veiculo || '';
+      document.getElementById('combTipo').value = item.tipo || '';
+      document.getElementById('combCombustivel').value = item.combustivel || 'Gasolina';
+      document.getElementById('combLitros').value = item.litros || '';
+      document.getElementById('combValor').value = item.valor || '';
+      document.getElementById('combMotorista').value = item.motorista || '';
+      document.getElementById('combPosto').value = item.posto_de_abastecimento || '';
+      document.getElementById('combObservacao').value = item.observacao || '';
+
+      document.getElementById('badgeModoCombustivel').textContent = `Editando Registro #${item.id}`;
+      document.getElementById('badgeModoCombustivel').className = 'px-3 py-1 rounded-full text-xs font-bold bg-blue-100 text-blue-800';
+      document.getElementById('btnSalvarCombustivelText').textContent = 'Atualizar Abastecimento';
+      window.scrollTo({ top: 0, behavior: 'smooth' });
+    }
+
+    async function salvarCombustivel(e) {
+      e.preventDefault();
+
+      const idRaw = document.getElementById('combEditId').value.trim();
+      const isEdicao = Boolean(idRaw);
+
+      const payload = {
+        acao: isEdicao ? 'editar_combustivel' : 'inserir_combustivel',
+        id: isEdicao ? Number(idRaw) : null,
+        data: document.getElementById('combData').value,
+        placa: document.getElementById('combPlaca').value.trim().toUpperCase(),
+        veiculo: document.getElementById('combVeiculo').value.trim(),
+        tipo: document.getElementById('combTipo').value.trim(),
+        combustivel: document.getElementById('combCombustivel').value,
+        litros: parseFloat(document.getElementById('combLitros').value) || 0,
+        valor: parseFloat(document.getElementById('combValor').value) || 0,
+        motorista: document.getElementById('combMotorista').value.trim(),
+        posto_de_abastecimento: document.getElementById('combPosto').value.trim(),
+        observacao: document.getElementById('combObservacao').value.trim()
+      };
+
+      const btn = document.getElementById('btnSalvarCombustivel');
+      if (btn) btn.disabled = true;
+
+      try {
+        const res = await fetch(BACKEND_API_URL, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json; charset=utf-8' },
+          body: new Blob([JSON.stringify(payload)], { type: 'application/json; charset=utf-8' })
+        });
+        const data = await res.json();
+        if (!res.ok || data.status !== 'success') {
+          throw new Error(data.detail || data.message || 'Falha ao salvar abastecimento.');
+        }
+
+        if (Array.isArray(data.combustivel)) {
+          listaCombustivel = data.combustivel;
+          dadosDashbordFrota.combustivel = data.combustivel;
+        } else if (isEdicao) {
+          const idx = listaCombustivel.findIndex(x => Number(x.id) === Number(idRaw));
+          if (idx !== -1) listaCombustivel[idx] = { ...listaCombustivel[idx], ...payload };
+        } else {
+          listaCombustivel.unshift({ id: data.id || Date.now(), ...payload });
+        }
+
+        limparFormularioCombustivel();
+        renderizarTabelaCombustivel();
+        alert(data.message || 'Abastecimento salvo com sucesso!');
+      } catch (err) {
+        alert('❌ Erro ao salvar abastecimento:\n' + err.message);
+      } finally {
+        if (btn) btn.disabled = false;
+      }
+    }
+
+    async function excluirCombustivel(id) {
+      if (!confirm(`Deseja realmente excluir o abastecimento #${id}?`)) return;
+
+      try {
+        const res = await fetch(BACKEND_API_URL, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json; charset=utf-8' },
+          body: new Blob([JSON.stringify({ acao: 'excluir_combustivel', id: Number(id) })], { type: 'application/json; charset=utf-8' })
+        });
+        const data = await res.json();
+        if (!res.ok || data.status !== 'success') {
+          throw new Error(data.detail || data.message || 'Falha ao excluir abastecimento.');
+        }
+
+        listaCombustivel = listaCombustivel.filter(x => Number(x.id) !== Number(id));
+        dadosDashbordFrota.combustivel = listaCombustivel;
+        limparFormularioCombustivel();
+        renderizarTabelaCombustivel();
+      } catch (err) {
+        alert('❌ Erro ao excluir abastecimento:\n' + err.message);
+      }
+    }
+
+    function renderizarTabelaCombustivel() {
+      const tbody = document.getElementById('tbodyCombustivel');
+      const contador = document.getElementById('contadorCombustivel');
+      if (!tbody) return;
+
+      const termo = (document.getElementById('searchCombustivelLista')?.value || '').trim().toLowerCase();
+
+      const ordenados = [...(listaCombustivel || [])].sort((a, b) => {
+        const dA = parseDateToYMD(a.data);
+        const dB = parseDateToYMD(b.data);
+        if (dA !== dB) return dB.localeCompare(dA);
+        return (Number(b.id) || 0) - (Number(a.id) || 0);
+      });
+
+      const filtrados = termo
+        ? ordenados.filter(c => Object.values(c).some(v => String(v || '').toLowerCase().includes(termo)))
+        : ordenados;
+
+      if (contador) contador.textContent = `${filtrados.length} registro(s)`;
+
+      if (filtrados.length === 0) {
+        tbody.innerHTML = '<tr><td colspan="11" class="py-6 text-center text-slate-400 font-semibold">Nenhum abastecimento lançado.</td></tr>';
+        return;
+      }
+
+      tbody.innerHTML = filtrados.map(c => `
+        <tr class="hover:bg-slate-50 transition">
+          <td class="py-2 px-3 whitespace-nowrap">${dataIsoParaPtBr(c.data)}</td>
+          <td class="py-2 px-3 font-mono font-bold text-slate-900">${c.placa || '-'}</td>
+          <td class="py-2 px-3 font-medium text-slate-700">${c.veiculo || '-'}</td>
+          <td class="py-2 px-3 text-slate-600">${c.tipo || '-'}</td>
+          <td class="py-2 px-3">${c.combustivel || '-'}</td>
+          <td class="py-2 px-3 text-right font-mono">${formatarNumeroBr(c.litros, 3)} L</td>
+          <td class="py-2 px-3 text-right font-mono font-bold text-emerald-700">${formatCurrency(c.valor)}</td>
+          <td class="py-2 px-3 font-semibold text-slate-800">${c.motorista || '-'}</td>
+          <td class="py-2 px-3 text-slate-600">${c.posto_de_abastecimento || '-'}</td>
+          <td class="py-2 px-3 text-slate-500 max-w-[160px] truncate" title="${c.observacao || ''}">${c.observacao || '-'}</td>
+          <td class="py-2 px-3 text-right whitespace-nowrap space-x-1">
+            <button type="button" onclick="prepararEdicaoCombustivel(${c.id})"
+              class="px-2 py-1 rounded bg-blue-50 text-blue-700 hover:bg-blue-100 font-bold text-[10px] cursor-pointer">
+              Editar
+            </button>
+            <button type="button" onclick="excluirCombustivel(${c.id})"
+              class="px-2 py-1 rounded bg-rose-50 text-rose-700 hover:bg-rose-100 font-bold text-[10px] cursor-pointer">
+              Excluir
+            </button>
+          </td>
+        </tr>
+      `).join('');
+
+      setTimeout(setStreamlitFrameHeight, 100);
+    }
+
+    function aoSelecionarPlacaManutencao() {
+      const placaInput = document.getElementById('manutPlaca');
+      const veiculoInput = document.getElementById('manutVeiculo');
+      const filialInput = document.getElementById('manutFilial');
+      const tipoInput = document.getElementById('manutTipo');
+      if (!placaInput) return;
+
+      const achado = buscarVeiculoFrotaPorPlaca(placaInput.value);
+      if (achado) {
+        if (veiculoInput && achado.descricao) veiculoInput.value = achado.descricao;
+        if (filialInput && achado.local_pernoite) filialInput.value = achado.local_pernoite;
+        if (tipoInput && achado.tipo) tipoInput.value = achado.tipo;
+      }
+    }
+
+    function inicializarFormularioManutencao() {
+      const editId = document.getElementById('manutEditId')?.value;
+      if (editId) return;
+      const dtEl = document.getElementById('manutData');
+      if (dtEl && !dtEl.value) dtEl.value = obterDataHojeIsoLocal();
+      popularDatalistPlacasFrota();
+    }
+
+    function limparFormularioManutencao() {
+      document.getElementById('manutEditId').value = '';
+      document.getElementById('formManutencaoVeiculos').reset();
+      document.getElementById('manutData').value = obterDataHojeIsoLocal();
+      document.getElementById('badgeModoManutencao').textContent = 'Modo: Nova Manutenção';
+      document.getElementById('badgeModoManutencao').className = 'px-3 py-1 rounded-full text-xs font-bold bg-sky-100 text-sky-800';
+      document.getElementById('btnSalvarManutencaoText').textContent = 'Salvar Manutenção';
+    }
+
+    function prepararEdicaoManutencao(id) {
+      const item = (listaManutencoes || []).find(m => Number(m.id) === Number(id));
+      if (!item) return;
+
+      document.getElementById('manutEditId').value = item.id;
+      document.getElementById('manutData').value = parseDateToYMD(item.data) || obterDataHojeIsoLocal();
+      document.getElementById('manutPlaca').value = item.placa || '';
+      document.getElementById('manutVeiculo').value = item.veiculo || '';
+      document.getElementById('manutFilial').value = item.filial || '';
+      document.getElementById('manutTipo').value = item.tipo || '';
+      document.getElementById('manutOficina').value = item.oficina || '';
+      document.getElementById('manutDescricao').value = item.descricao_servico || '';
+      document.getElementById('manutKm').value = item.km || '';
+      document.getElementById('manutValor').value = item.valor || '';
+      document.getElementById('manutObservacao').value = item.observacao || '';
+
+      document.getElementById('badgeModoManutencao').textContent = `Editando Serviço #${item.id}`;
+      document.getElementById('badgeModoManutencao').className = 'px-3 py-1 rounded-full text-xs font-bold bg-blue-100 text-blue-800';
+      document.getElementById('btnSalvarManutencaoText').textContent = 'Atualizar Manutenção';
+      window.scrollTo({ top: 0, behavior: 'smooth' });
+    }
+
+    async function salvarManutencao(e) {
+      e.preventDefault();
+
+      const idRaw = document.getElementById('manutEditId').value.trim();
+      const isEdicao = Boolean(idRaw);
+
+      const payload = {
+        acao: isEdicao ? 'editar_manutencao' : 'inserir_manutencao',
+        id: isEdicao ? Number(idRaw) : null,
+        data: document.getElementById('manutData').value,
+        placa: document.getElementById('manutPlaca').value.trim().toUpperCase(),
+        veiculo: document.getElementById('manutVeiculo').value.trim(),
+        filial: document.getElementById('manutFilial').value.trim(),
+        tipo: document.getElementById('manutTipo').value.trim(),
+        oficina: document.getElementById('manutOficina').value.trim(),
+        descricao_servico: document.getElementById('manutDescricao').value.trim(),
+        km: parseFloat(document.getElementById('manutKm').value) || 0,
+        valor: parseFloat(document.getElementById('manutValor').value) || 0,
+        observacao: document.getElementById('manutObservacao').value.trim()
+      };
+
+      const btn = document.getElementById('btnSalvarManutencao');
+      if (btn) btn.disabled = true;
+
+      try {
+        const res = await fetch(BACKEND_API_URL, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json; charset=utf-8' },
+          body: new Blob([JSON.stringify(payload)], { type: 'application/json; charset=utf-8' })
+        });
+        const data = await res.json();
+        if (!res.ok || data.status !== 'success') {
+          throw new Error(data.detail || data.message || 'Falha ao salvar manutenção.');
+        }
+
+        if (Array.isArray(data.manutencoes)) {
+          listaManutencoes = data.manutencoes;
+          dadosDashbordFrota.manutencoes = data.manutencoes;
+        } else if (isEdicao) {
+          const idx = listaManutencoes.findIndex(x => Number(x.id) === Number(idRaw));
+          if (idx !== -1) listaManutencoes[idx] = { ...listaManutencoes[idx], ...payload };
+        } else {
+          listaManutencoes.unshift({ id: data.id || Date.now(), ...payload });
+        }
+
+        limparFormularioManutencao();
+        renderizarTabelaManutencao();
+        alert(data.message || 'Manutenção salva com sucesso!');
+      } catch (err) {
+        alert('❌ Erro ao salvar manutenção:\n' + err.message);
+      } finally {
+        if (btn) btn.disabled = false;
+      }
+    }
+
+    async function excluirManutencao(id) {
+      if (!confirm(`Deseja realmente excluir o registro de manutenção #${id}?`)) return;
+
+      try {
+        const res = await fetch(BACKEND_API_URL, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json; charset=utf-8' },
+          body: new Blob([JSON.stringify({ acao: 'excluir_manutencao', id: Number(id) })], { type: 'application/json; charset=utf-8' })
+        });
+        const data = await res.json();
+        if (!res.ok || data.status !== 'success') {
+          throw new Error(data.detail || data.message || 'Falha ao excluir manutenção.');
+        }
+
+        listaManutencoes = listaManutencoes.filter(x => Number(x.id) !== Number(id));
+        dadosDashbordFrota.manutencoes = listaManutencoes;
+        limparFormularioManutencao();
+        renderizarTabelaManutencao();
+      } catch (err) {
+        alert('❌ Erro ao excluir manutenção:\n' + err.message);
+      }
+    }
+
+    function renderizarTabelaManutencao() {
+      const tbody = document.getElementById('tbodyManutencao');
+      const contador = document.getElementById('contadorManutencao');
+      if (!tbody) return;
+
+      const placaFiltro = (document.getElementById('searchManutencaoPlaca')?.value || '').trim().toUpperCase();
+
+      const ordenados = [...(listaManutencoes || [])].sort((a, b) => {
+        const dA = parseDateToYMD(a.data);
+        const dB = parseDateToYMD(b.data);
+        if (dA !== dB) return dB.localeCompare(dA);
+        return (Number(b.id) || 0) - (Number(a.id) || 0);
+      });
+
+      const filtrados = placaFiltro
+        ? ordenados.filter(m => String(m.placa || '').trim().toUpperCase().includes(placaFiltro))
+        : ordenados;
+
+      if (contador) contador.textContent = `${filtrados.length} serviço(s)`;
+
+      if (filtrados.length === 0) {
+        tbody.innerHTML = '<tr><td colspan="11" class="py-6 text-center text-slate-400 font-semibold">Nenhum serviço de manutenção encontrado.</td></tr>';
+        return;
+      }
+
+      tbody.innerHTML = filtrados.map(m => `
+        <tr class="hover:bg-slate-50 transition">
+          <td class="py-2 px-3 whitespace-nowrap">${dataIsoParaPtBr(m.data)}</td>
+          <td class="py-2 px-3 font-mono font-bold text-slate-900">${m.placa || '-'}</td>
+          <td class="py-2 px-3 font-medium text-slate-700">${m.veiculo || '-'}</td>
+          <td class="py-2 px-3 text-slate-600">${m.filial || '-'}</td>
+          <td class="py-2 px-3 text-slate-600">${m.tipo || '-'}</td>
+          <td class="py-2 px-3 font-semibold text-slate-800">${m.oficina || '-'}</td>
+          <td class="py-2 px-3 text-slate-700">${m.descricao_servico || '-'}</td>
+          <td class="py-2 px-3 text-right font-mono">${formatarNumeroBr(m.km, 0)}</td>
+          <td class="py-2 px-3 text-right font-mono font-bold text-emerald-700">${formatCurrency(m.valor)}</td>
+          <td class="py-2 px-3 text-slate-500 max-w-[160px] truncate" title="${m.observacao || ''}">${m.observacao || '-'}</td>
+          <td class="py-2 px-3 text-right whitespace-nowrap space-x-1">
+            <button type="button" onclick="prepararEdicaoManutencao(${m.id})"
+              class="px-2 py-1 rounded bg-blue-50 text-blue-700 hover:bg-blue-100 font-bold text-[10px] cursor-pointer">
+              Editar
+            </button>
+            <button type="button" onclick="excluirManutencao(${m.id})"
+              class="px-2 py-1 rounded bg-rose-50 text-rose-700 hover:bg-rose-100 font-bold text-[10px] cursor-pointer">
+              Excluir
+            </button>
+          </td>
+        </tr>
+      `).join('');
+
+      setTimeout(setStreamlitFrameHeight, 100);
+    }
+
+    let syncEmAndamento = false;
+    let assinaturaDadosAtual = '';
+
+    async function sincronizarDadosSilencioso(forcarRender = false) {
+      if (!operadorLogado || syncEmAndamento) return;
+      syncEmAndamento = true;
+
+      try {
+        const resp = await fetch('/api/sync?t=' + Date.now(), {
+          method: 'GET',
+          headers: { 'Accept': 'application/json' },
+          cache: 'no-store'
+        });
+        if (!resp.ok) return;
+        const resultado = await resp.json();
+        if (!resultado || resultado.status !== 'success') return;
+
+        const novasViagens = resultado.viagens || [];
+        const novaAssinatura = JSON.stringify(novasViagens) + JSON.stringify(resultado.combustivel || []) + JSON.stringify(resultado.manutencoes || []) + JSON.stringify(resultado.frota || []);
+
+        if (forcarRender || novaAssinatura !== assinaturaDadosAtual) {
+          assinaturaDadosAtual = novaAssinatura;
+          dadosDashbordFrota.viagens = novasViagens;
+          listaViagensFrotas = novasViagens;
+
+          if (Array.isArray(resultado.frota)) {
+            listaVeiculosFrota = resultado.frota;
+            dadosDashbordFrota.frota = resultado.frota;
+            popularDatalistPlacasFrota();
+            popularDatalistLocaisPernoiteFrota();
+          }
+          if (Array.isArray(resultado.combustivel)) {
+            listaCombustivel = resultado.combustivel;
+            dadosDashbordFrota.combustivel = resultado.combustivel;
+          }
+          if (Array.isArray(resultado.postos)) {
+            listaPostosAbastecimento = resultado.postos;
+            dadosDashbordFrota.postos = resultado.postos;
+            popularDatalistPostosAbastecimento();
+          }
+          if (Array.isArray(resultado.manutencoes)) {
+            listaManutencoes = resultado.manutencoes;
+            dadosDashbordFrota.manutencoes = resultado.manutencoes;
+          }
+          if (Array.isArray(resultado.usuarios)) {
+            dadosDashbordFrota.usuarios = resultado.usuarios;
+            popularDatalistMotoristasUsuarios();
+          }
+          if (Array.isArray(resultado.locais_pernoite)) {
+            listaLocaisPernoite = resultado.locais_pernoite;
+            dadosDashbordFrota.locais_pernoite = resultado.locais_pernoite;
+            popularSelectNivelAcesso();
+          }
+          atualizarDashboardFrotas();
+          atualizarDashboardVeiculos();
+          filtrarHistoricoViagens();
+          renderizarTabelaCombustivel();
+          renderizarTabelaManutencao();
+          renderizarTabelaFrota();
+          renderizarTabelaUsuarios();
+        }
+      } catch (e) {
+      } finally {
+        syncEmAndamento = false;
+      }
+    }
+
+    async function executarRefresh() {
+      await sincronizarDadosSilencioso(true);
+    }
+
+    if (window.__timerSyncDashbordFrota) {
+      clearInterval(window.__timerSyncDashbordFrota);
+    }
+    window.__timerSyncDashbordFrota = setInterval(() => {
+      if (document.visibilityState === 'visible' && operadorLogado) {
+        sincronizarDadosSilencioso(false);
+      }
+    }, 20000);
+
+    function popularSelectNivelAcesso(valorSelecionado = '') {
+      const selectAcesso = document.getElementById('usrAcesso');
+      if (!selectAcesso) return;
+
+      const valorAtual = valorSelecionado || selectAcesso.value;
+      const locais = Array.isArray(listaLocaisPernoite) ? listaLocaisPernoite : [];
+
+      const opcoesSet = new Set(['Geral']);
+      locais.forEach(loc => {
+        const s = String(loc || '').trim();
+        if (s) opcoesSet.add(s);
+      });
+      if (valorAtual) opcoesSet.add(valorAtual);
+
+      selectAcesso.innerHTML = '<option value="" disabled>Selecione o nível de acesso...</option>';
+      Array.from(opcoesSet).forEach(opcao => {
+        const opt = document.createElement('option');
+        opt.value = opcao;
+        opt.textContent = opcao === 'Geral' ? 'Geral (Acesso Total)' : opcao;
+        selectAcesso.appendChild(opt);
+      });
+
+      if (valorAtual && opcoesSet.has(valorAtual)) {
+        selectAcesso.value = valorAtual;
+      } else if (locais.length > 0) {
+        selectAcesso.value = locais[0];
+      } else {
+        selectAcesso.value = 'Geral';
+      }
+    }
+
+    function removerAcentosParaLogin(texto) {
+      return String(texto || '')
+        .normalize('NFD')
+        .replace(/[\u0300-\u036f]/g, '')
+        .replace(/[^a-zA-Z0-9\s]/g, '')
+        .trim()
+        .toLowerCase();
+    }
+
+    function formatarNomeCapitalizado(nomeBruto) {
+      const limpo = String(nomeBruto || '').replace(/\s+/g, ' ').trim();
+      if (!limpo) return '';
+      const preposicoes = ['de', 'da', 'do', 'das', 'dos', 'e'];
+      return limpo.split(' ').map((parte, idx) => {
+        const lower = parte.toLowerCase();
+        if (idx > 0 && preposicoes.includes(lower)) return lower;
+        return lower.charAt(0).toUpperCase() + lower.slice(1);
+      }).join(' ');
+    }
+
+    function gerarLoginAutomatico(nomeCompleto) {
+      const semAcento = removerAcentosParaLogin(nomeCompleto);
+      const partes = semAcento.split(/\s+/).filter(Boolean);
+      if (partes.length === 0) return '';
+      if (partes.length === 1) return partes[0];
+      return (partes[0].charAt(0) + partes[partes.length - 1]).toLowerCase();
+    }
+
+    function atualizarPreviewUsuario() {
+      const nomeInput = document.getElementById('usrNome');
+      const loginInput = document.getElementById('usrLogin');
+      if (!nomeInput || !loginInput) return;
+
+      const val = nomeInput.value;
+      if (val.length > 0 && val.charAt(0) !== val.charAt(0).toUpperCase()) {
+        const pos = nomeInput.selectionStart;
+        nomeInput.value = val.charAt(0).toUpperCase() + val.slice(1);
+        nomeInput.setSelectionRange(pos, pos);
+      }
+      loginInput.value = gerarLoginAutomatico(nomeInput.value);
+    }
+
+    function formatarCampoNomeUsuario() {
+      const nomeInput = document.getElementById('usrNome');
+      const loginInput = document.getElementById('usrLogin');
+      if (!nomeInput) return;
+      nomeInput.value = formatarNomeCapitalizado(nomeInput.value);
+      if (loginInput) loginInput.value = gerarLoginAutomatico(nomeInput.value);
+    }
+
+    function limparFormularioUsuario() {
+      document.getElementById('usrEditId').value = '';
+      document.getElementById('usrEditOriginal').value = '';
+      document.getElementById('usrNome').value = '';
+      document.getElementById('usrLogin').value = '';
+      document.getElementById('usrSenha').value = '';
+      popularSelectNivelAcesso();
+      document.getElementById('badgeModoUsuario').textContent = 'Modo: Novo Cadastro';
+      document.getElementById('badgeModoUsuario').className = 'px-3 py-1 rounded-full text-xs font-bold bg-amber-100 text-amber-800';
+      document.getElementById('btnSalvarUsuario').textContent = 'Salvar Usuário';
+    }
+
+    function renderizarTabelaUsuarios() {
+      const tbody = document.getElementById('tbodyUsuarios');
+      const contador = document.getElementById('contadorUsuarios');
+      if (!tbody) return;
+
+      const lista = Array.isArray(dadosDashbordFrota.usuarios) ? dadosDashbordFrota.usuarios : [];
+      if (contador) contador.textContent = `${lista.length} usuário(s)`;
+
+      if (lista.length === 0) {
+        tbody.innerHTML = '<tr><td colspan="5" class="py-6 text-center text-slate-400">Nenhum usuário cadastrado em usuario_frota.</td></tr>';
+        return;
+      }
+
+      tbody.innerHTML = lista.map((u, idx) => {
+        const nome = String(u.nome || '');
+        const usuario = String(u.usuario || '');
+        const senha = String(u.senha || '');
+        const acesso = String(u.acesso || '');
+        const badgeAcesso = acesso.toLowerCase() === 'geral'
+          ? 'bg-emerald-100 text-emerald-800'
+          : 'bg-sky-100 text-sky-800';
+
+        return `
+          <tr class="hover:bg-slate-50 transition">
+            <td class="py-2.5 px-4 font-semibold text-slate-800">${nome}</td>
+            <td class="py-2.5 px-4 font-mono font-bold text-amber-800">${usuario}</td>
+            <td class="py-2.5 px-4 font-mono text-slate-500">${'•'.repeat(Math.max(4, senha.length))}</td>
+            <td class="py-2.5 px-4">
+              <span class="px-2.5 py-0.5 rounded-full text-[11px] font-bold ${badgeAcesso}">${acesso}</span>
+            </td>
+            <td class="py-2.5 px-4 text-right space-x-2">
+              <button type="button" onclick="prepararEdicaoUsuario(${idx})" class="px-2.5 py-1 rounded-lg bg-blue-50 text-blue-700 hover:bg-blue-100 font-bold cursor-pointer">
+                Editar
+              </button>
+              <button type="button" onclick="excluirUsuarioSistema(${idx})" class="px-2.5 py-1 rounded-lg bg-red-50 text-red-700 hover:bg-red-100 font-bold cursor-pointer">
+                Excluir
+              </button>
+            </td>
+          </tr>
+        `;
+      }).join('');
+      setTimeout(setStreamlitFrameHeight, 100);
+    }
+
+    function prepararEdicaoUsuario(idx) {
+      const u = (dadosDashbordFrota.usuarios || [])[idx];
+      if (!u) return;
+
+      document.getElementById('usrEditId').value = u.id || '';
+      document.getElementById('usrEditOriginal').value = u.usuario || '';
+      document.getElementById('usrNome').value = formatarNomeCapitalizado(u.nome || '');
+      document.getElementById('usrLogin').value = (u.usuario || '').toLowerCase();
+      document.getElementById('usrSenha').value = String(u.senha || '');
+      popularSelectNivelAcesso(u.acesso || 'Geral');
+
+      document.getElementById('badgeModoUsuario').textContent = `Editando: ${u.usuario}`;
+      document.getElementById('badgeModoUsuario').className = 'px-3 py-1 rounded-full text-xs font-bold bg-blue-100 text-blue-800';
+      document.getElementById('btnSalvarUsuario').textContent = 'Atualizar Usuário';
+      document.getElementById('usrNome').focus();
+    }
+
+    async function salvarUsuarioSistema(e) {
+      if (e) e.preventDefault();
+
+      const id = document.getElementById('usrEditId').value.trim();
+      const usuarioOriginal = document.getElementById('usrEditOriginal').value.trim().toLowerCase();
+      const nome = formatarNomeCapitalizado(document.getElementById('usrNome').value);
+      const usuario = gerarLoginAutomatico(nome);
+      const senha = document.getElementById('usrSenha').value.trim();
+      const acesso = document.getElementById('usrAcesso').value;
+
+      if (!nome || !usuario) {
+        alert('Informe o nome completo (nome e sobrenome) para gerar o usuário.');
+        return;
+      }
+      if (!senha) {
+        alert('A senha é obrigatória (pode conter letras e números).');
+        return;
+      }
+      if (!acesso) {
+        alert('Selecione um nível de acesso.');
+        return;
+      }
+
+      const isEdicao = Boolean(usuarioOriginal || id);
+      const payload = {
+        acao: isEdicao ? 'editar_usuario' : 'inserir_usuario',
+        id: id ? Number(id) : null,
+        usuarioOriginal,
+        nome,
+        usuario,
+        senha,
+        acesso
+      };
+
+      try {
+        const res = await fetch(BACKEND_API_URL, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json; charset=utf-8' },
+          body: new Blob([JSON.stringify(payload)], { type: 'application/json; charset=utf-8' })
+        });
+        const data = await res.json();
+        if (!res.ok || data.status !== 'success') {
+          throw new Error(data.detail || data.message || 'Falha ao salvar usuário.');
+        }
+
+        if (Array.isArray(data.usuarios)) {
+          dadosDashbordFrota.usuarios = data.usuarios;
+        } else if (isEdicao) {
+          const idx = dadosDashbordFrota.usuarios.findIndex(x => (id && String(x.id) === String(id)) || (x.usuario || '').toLowerCase() === usuarioOriginal);
+          if (idx !== -1) {
+            dadosDashbordFrota.usuarios[idx] = { ...dadosDashbordFrota.usuarios[idx], nome, usuario, senha, acesso };
+          }
+        } else {
+          dadosDashbordFrota.usuarios.push({ nome, usuario, senha, acesso });
+        }
+
+        popularDatalistMotoristasUsuarios();
+        limparFormularioUsuario();
+        renderizarTabelaUsuarios();
+        alert(data.message || 'Usuário salvo com sucesso!');
+      } catch (err) {
+        alert('Erro ao salvar usuário: ' + err.message);
+      }
+    }
+
+    async function excluirUsuarioSistema(idx) {
+      const u = (dadosDashbordFrota.usuarios || [])[idx];
+      if (!u) return;
+
+      if ((u.usuario || '').toLowerCase() === (loginUsuarioConectado || '').toLowerCase()) {
+        alert('Você não pode excluir o próprio usuário conectado no momento.');
+        return;
+      }
+
+      if (!confirm(`Deseja realmente excluir o usuário "${u.nome}" (${u.usuario})?`)) {
+        return;
+      }
+
+      try {
+        const payload = {
+          acao: 'excluir_usuario',
+          id: u.id || null,
+          usuario: u.usuario
+        };
+        const res = await fetch(BACKEND_API_URL, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json; charset=utf-8' },
+          body: new Blob([JSON.stringify(payload)], { type: 'application/json; charset=utf-8' })
+        });
+        const data = await res.json();
+        if (!res.ok || data.status !== 'success') {
+          throw new Error(data.detail || data.message || 'Falha ao excluir usuário.');
+        }
+
+        dadosDashbordFrota.usuarios.splice(idx, 1);
+        popularDatalistMotoristasUsuarios();
+        limparFormularioUsuario();
+        renderizarTabelaUsuarios();
+        alert(data.message || 'Usuário excluído com sucesso!');
+      } catch (err) {
+        alert('Erro ao excluir usuário: ' + err.message);
+      }
+    }
+
+    window.__inicializarAppComDadosStreamlit = function(args) {
+      window.__SUPABASE_URL = args.supabase_url || "";
+      window.__SUPABASE_ANON_KEY = args.supabase_key || "";
+      try {
+        if (args.logo_base64_src) {
+          const loginImg = document.getElementById('loginLogoImg');
+          const loginFb = document.getElementById('loginFallbackIcon');
+          if (loginImg) { loginImg.src = args.logo_base64_src; loginImg.classList.remove('hidden'); }
+          if (loginFb) { loginFb.classList.add('hidden'); }
+
+          const headerImg = document.getElementById('headerLogoImg');
+          const headerFb = document.getElementById('headerFallbackIcon');
+          if (headerImg) { headerImg.src = args.logo_base64_src; headerImg.classList.remove('hidden'); }
+          if (headerFb) { headerFb.classList.add('hidden'); }
+        }
+
+        dadosDashbordFrota = args.dados_dashbord_frota_b64 ? decodificarBase64Utf8(args.dados_dashbord_frota_b64) : {};
+        listaViagensFrotas = Array.isArray(dadosDashbordFrota.viagens) ? dadosDashbordFrota.viagens : [];
+        listaVeiculosFrota = Array.isArray(dadosDashbordFrota.frota) ? dadosDashbordFrota.frota : [];
+        listaLocaisPernoite = Array.isArray(dadosDashbordFrota.locais_pernoite) ? dadosDashbordFrota.locais_pernoite : [];
+        listaCombustivel = Array.isArray(dadosDashbordFrota.combustivel) ? dadosDashbordFrota.combustivel : [];
+        listaPostosAbastecimento = Array.isArray(dadosDashbordFrota.postos) ? dadosDashbordFrota.postos : [];
+        listaManutencoes = Array.isArray(dadosDashbordFrota.manutencoes) ? dadosDashbordFrota.manutencoes : [];
+        assinaturaDadosAtual = JSON.stringify(listaViagensFrotas) + JSON.stringify(listaCombustivel) + JSON.stringify(listaManutencoes) + JSON.stringify(listaVeiculosFrota);
+
+        const inputDataDia = document.getElementById('filterDataCarrosDia');
+        if (inputDataDia && !inputDataDia.value) {
+          inputDataDia.value = obterDataHojeIsoLocal();
+        }
+
+        prepararFiltrosDashboardVeiculos();
+        verificarEstadoAutenticacao();
+        setTimeout(setStreamlitFrameHeight, 200);
+      } catch (errInit) {
+        console.error("Erro na inicialização via Streamlit:", errInit);
+      }
+    };
+
+    document.addEventListener('DOMContentLoaded', () => {
+      const formLogin = document.getElementById('globalLoginForm');
+      if (formLogin) {
+        formLogin.addEventListener('submit', realizarLoginGlobal);
+      }
+    });
+  </script>
+</body>
+
+</html>
