@@ -207,10 +207,8 @@ def carregar_dados_iniciais_banco() -> Dict[str, Any]:
 
     with get_db_connection(autocommit=True) as conn:
         with conn.cursor() as cur:
-            # 1. Usuários (tabela usuario_frota)
             usuarios = carregar_usuarios_frota(cur)
 
-            # 2. Veículos e Locais de Pernoite da tabela frota
             try:
                 cur.execute("""
                     SELECT id,
@@ -231,7 +229,6 @@ def carregar_dados_iniciais_banco() -> Dict[str, Any]:
                 frota = []
                 locais_pernoite = []
 
-            # 3. Controle de Uso (tabela controle_uso)
             cur.execute("""
                 SELECT id,
                        data_inicial,
@@ -252,11 +249,8 @@ def carregar_dados_iniciais_banco() -> Dict[str, Any]:
             """)
             viagens = [serializar_linha(r) for r in (cur.fetchall() or [])]
 
-            # 4. Controle de Combustível e Postos
             combustivel = carregar_combustivel_frota(cur)
             postos = carregar_postos_abastecimento(cur)
-
-            # 5. Manutenção de Veículos
             manutencoes = carregar_manutencoes_frota(cur)
 
     return {
@@ -296,9 +290,6 @@ def processar_acao_banco(payload: Dict[str, Any]) -> Dict[str, Any]:
         conn = get_db_connection(autocommit=False)
         with conn.cursor() as cur:
 
-            # =========================================================================
-            # 0. LOGIN NA TABELA usuario_frota
-            # =========================================================================
             if acao == "login_usuario_frota":
                 login_in = str(payload.get("usuario") or "").strip().lower()
                 senha_in = str(payload.get("senha") or "").strip()
@@ -314,9 +305,6 @@ def processar_acao_banco(payload: Dict[str, Any]) -> Dict[str, Any]:
                     return {"status": "error", "message": "Usuário ou senha incorretos na tabela usuario_frota."}
                 return {"status": "success", "usuario": dict(user_row)}
 
-            # =========================================================================
-            # 1. EDITAR / FECHAR VIAGEM EM controle_uso
-            # =========================================================================
             elif acao == "editar_viagem":
                 viagem_id = payload.get("id")
                 if not viagem_id:
@@ -364,9 +352,6 @@ def processar_acao_banco(payload: Dict[str, Any]) -> Dict[str, Any]:
                 conn.commit()
                 return {"status": "success", "message": "Viagem atualizada com sucesso."}
 
-            # =========================================================================
-            # 2. POSTOS DE ABASTECIMENTO (INSERIR, EXCLUIR)
-            # =========================================================================
             elif acao == "inserir_posto":
                 nome_posto = str(payload.get("nome") or "").strip()
                 cidade_posto = str(payload.get("cidade") or "").strip()
@@ -398,9 +383,6 @@ def processar_acao_banco(payload: Dict[str, Any]) -> Dict[str, Any]:
                 conn.commit()
                 return {"status": "success", "message": "Posto excluído com sucesso."}
 
-            # =========================================================================
-            # 3. CONTROLE DE COMBUSTÍVEL (INSERIR, EDITAR, EXCLUIR)
-            # =========================================================================
             elif acao in ["inserir_combustivel", "editar_combustivel"]:
                 data_comb = payload.get("data") or None
                 placa = str(payload.get("placa") or "").strip().upper()
@@ -463,9 +445,6 @@ def processar_acao_banco(payload: Dict[str, Any]) -> Dict[str, Any]:
                 conn.commit()
                 return {"status": "success", "message": "Abastecimento excluído com sucesso."}
 
-            # =========================================================================
-            # 4. MANUTENÇÃO DE VEÍCULOS (INSERIR, EDITAR, EXCLUIR)
-            # =========================================================================
             elif acao in ["inserir_manutencao", "editar_manutencao"]:
                 data_manut = payload.get("data") or None
                 placa = str(payload.get("placa") or "").strip().upper()
@@ -528,9 +507,6 @@ def processar_acao_banco(payload: Dict[str, Any]) -> Dict[str, Any]:
                 conn.commit()
                 return {"status": "success", "message": "Manutenção excluída com sucesso."}
 
-            # =========================================================================
-            # 5. USUÁRIOS EM usuario_frota (INSERIR, EDITAR, EXCLUIR)
-            # =========================================================================
             elif acao in ["inserir_usuario", "editar_usuario"]:
                 nome_usr = str(payload.get("nome") or payload.get("Nome") or "").strip()
                 login_usr = str(payload.get("usuario") or payload.get("Usuario") or "").strip().lower()
