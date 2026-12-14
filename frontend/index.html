@@ -1149,19 +1149,15 @@
                   class="w-full text-xs rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-slate-800">
               </div>
 
-            <div class="sm:col-span-2">
+             <div class="sm:col-span-2">
                 <label class="block text-[11px] font-bold text-slate-700 mb-1">Descrição do Serviço *</label>
-                <div class="flex flex-col sm:flex-row gap-1.5">
-                  <select id="manutDescricaoPreset" onchange="aplicarPresetDescricaoManutencao(this)"
-                    class="sm:w-52 text-xs font-semibold rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-slate-700 cursor-pointer">
-                    <option value="">Opção rápida...</option>
-                    <option value="Troca de Óleo">Troca de Óleo</option>
-                    <option value="Correia Dentada / Corrente de Comando">Correia Dentada / Corrente de Comando</option>
-                  </select>
-                  <input type="text" id="manutDescricao" required
-                    placeholder="Selecione na opção rápida ou digite outro serviço..."
-                    class="flex-1 text-xs rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-slate-800">
-                </div>
+                <input list="listaDescricoesServicoManut" type="text" id="manutDescricao" required
+                  placeholder="Selecione ou digite o serviço realizado..."
+                  class="w-full text-xs rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-slate-800">
+                <datalist id="listaDescricoesServicoManut">
+                  <option value="Troca de Óleo"></option>
+                  <option value="Correia Dentada / Corrente de Comando"></option>
+                </datalist>
               </div>
 
               <div>
