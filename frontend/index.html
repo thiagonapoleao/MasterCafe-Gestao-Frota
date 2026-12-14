@@ -422,6 +422,12 @@
               <i data-lucide="wrench" class="w-3.5 h-3.5"></i>
               Manutenção de Veículos
             </button>
+            <button id="navFrota" type="button"
+              class="nav-btn inactive flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-semibold transition cursor-pointer"
+              onclick="switchPage('frota')">
+              <i data-lucide="car" class="w-3.5 h-3.5"></i>
+              Frota
+            </button>
             <button id="navUsuarios" type="button"
               class="hidden nav-btn inactive flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-semibold transition cursor-pointer"
               onclick="switchPage('usuarios')">
@@ -993,6 +999,7 @@
                   <option value="Etanol">Etanol</option>
                   <option value="Diesel S10">Diesel S10</option>
                   <option value="Diesel S500">Diesel S500</option>
+                  <option value="Arla 32">Arla 32</option>
                   <option value="GNV">GNV</option>
                 </select>
               </div>
@@ -1223,6 +1230,109 @@
       </div>
 
       <!-- ========================================================================= -->
+      <!-- PÁGINA 4B: FROTA (tabela frota)                                           -->
+      <!-- ========================================================================= -->
+      <div id="pageFrota" class="hidden space-y-4">
+        <div class="bg-white rounded-2xl shadow-sm border border-slate-200 p-4 sm:p-5">
+          <div class="flex flex-wrap items-center justify-between gap-2 mb-4 pb-3 border-b border-slate-100">
+            <div class="flex items-center gap-2.5">
+              <div class="p-2 rounded-xl bg-sky-600 text-white">
+                <i data-lucide="car" class="w-4 h-4"></i>
+              </div>
+              <div>
+                <h2 class="text-base font-extrabold text-slate-900">Cadastro de Frota</h2>
+                <p class="text-xs text-slate-500">Gerencie os veículos cadastrados na tabela frota</p>
+              </div>
+            </div>
+            <span id="badgeModoFrota" class="px-3 py-1 rounded-full text-xs font-bold bg-sky-100 text-sky-800">
+              Modo: Novo Veículo
+            </span>
+          </div>
+
+          <form id="formCadastroFrota" onsubmit="salvarVeiculoFrota(event)" class="space-y-3">
+            <input type="hidden" id="frotaEditId" value="">
+
+            <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3 bg-slate-50 p-3.5 rounded-xl border border-slate-200">
+              <div>
+                <label class="block text-[11px] font-bold text-slate-700 mb-1">Placa *</label>
+                <input type="text" id="frotaPlaca" required maxlength="10" placeholder="Ex: ABC1D23"
+                  oninput="this.value = this.value.toUpperCase()"
+                  class="w-full text-xs font-mono font-bold uppercase rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-slate-800">
+              </div>
+
+              <div class="lg:col-span-2">
+                <label class="block text-[11px] font-bold text-slate-700 mb-1">Veículo / Descrição *</label>
+                <input type="text" id="frotaDescricao" required placeholder="Ex: Fiat Strada Freedom 1.3"
+                  class="w-full text-xs font-semibold rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-slate-800">
+              </div>
+
+              <div>
+                <label class="block text-[11px] font-bold text-slate-700 mb-1">Local de Pernoite / Filial *</label>
+                <input list="listaLocaisPernoiteFrota" id="frotaLocalPernoite" required placeholder="Ex: Araraquara"
+                  class="w-full text-xs rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-slate-800">
+                <datalist id="listaLocaisPernoiteFrota"></datalist>
+              </div>
+
+              <div class="sm:col-span-2 lg:col-span-4">
+                <label class="block text-[11px] font-bold text-slate-700 mb-1">Tipo de Veículo *</label>
+                <input list="listaTiposVeiculoFrota" id="frotaTipo" required placeholder="Ex: Carro, Van, Moto, Caminhão..."
+                  class="w-full text-xs rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-slate-800">
+                <datalist id="listaTiposVeiculoFrota">
+                  <option value="Carro"></option>
+                  <option value="Van"></option>
+                  <option value="Moto"></option>
+                  <option value="Caminhão"></option>
+                  <option value="Utilitário"></option>
+                </datalist>
+              </div>
+            </div>
+
+            <div class="flex items-center justify-end gap-2 pt-1">
+              <button type="button" onclick="limparFormularioFrota()"
+                class="px-3.5 py-1.5 text-xs font-bold text-slate-600 bg-slate-100 hover:bg-slate-200 rounded-xl transition cursor-pointer">
+                Limpar / Cancelar Edição
+              </button>
+              <button type="submit" id="btnSalvarFrota"
+                class="px-5 py-2 text-xs font-bold text-white bg-sky-600 hover:bg-sky-700 rounded-xl shadow-sm transition flex items-center gap-1.5 cursor-pointer">
+                <i data-lucide="save" class="w-3.5 h-3.5"></i>
+                <span id="btnSalvarFrotaText">Salvar Veículo</span>
+              </button>
+            </div>
+          </form>
+        </div>
+
+        <div class="bg-white rounded-2xl shadow-sm border border-slate-200 overflow-hidden">
+          <div class="px-4 py-3 border-b border-slate-100 flex flex-wrap items-center justify-between gap-2">
+            <div>
+              <h3 class="text-sm font-extrabold text-slate-800">Veículos Cadastrados</h3>
+            </div>
+            <div class="flex items-center gap-2">
+              <input type="text" id="searchFrotaLista" placeholder="Filtrar placa, veículo, filial, tipo..."
+                oninput="renderizarTabelaFrota()"
+                class="text-xs px-3 py-1 rounded-lg border border-slate-300 bg-slate-50 text-slate-800 w-56">
+              <span id="contadorFrota" class="text-xs font-bold px-2.5 py-1 rounded-lg bg-sky-50 text-sky-800 border border-sky-200">
+                0 veículo(s)
+              </span>
+            </div>
+          </div>
+          <div class="overflow-x-auto">
+            <table class="w-full text-left border-collapse text-xs text-slate-600">
+              <thead class="bg-slate-50 text-slate-500 text-[10px] uppercase font-bold border-b border-slate-200">
+                <tr>
+                  <th class="py-2 px-3">Placa</th>
+                  <th class="py-2 px-3">Veículo</th>
+                  <th class="py-2 px-3">Local de Pernoite / Filial</th>
+                  <th class="py-2 px-3">Tipo</th>
+                  <th class="py-2 px-3 text-right">Ações</th>
+                </tr>
+              </thead>
+              <tbody id="tbodyFrota" class="divide-y divide-slate-100"></tbody>
+            </table>
+          </div>
+        </div>
+      </div>
+
+      <!-- ========================================================================= -->
       <!-- PÁGINA 5: CADASTRO DE USUÁRIOS (tabela usuario_frota)                     -->
       <!-- ========================================================================= -->
       <div id="pageUsuarios" class="hidden space-y-4">
@@ -1390,9 +1500,6 @@
       return !(temDataFim && temKmFim);
     }
 
-    // =========================================================================
-    // INÍCIO: Pré-listas Globais (Placas Frota, Motoristas, Postos)
-    // =========================================================================
     function popularDatalistPlacasFrota() {
       const dl = document.getElementById('listaPlacasFrota');
       if (!dl) return;
@@ -1410,6 +1517,18 @@
         opt.label = desc ? `${placa} — ${desc}` : placa;
         dl.appendChild(opt);
       });
+    }
+
+    function popularDatalistLocaisPernoiteFrota() {
+      const dl = document.getElementById('listaLocaisPernoiteFrota');
+      if (!dl) return;
+
+      const locais = [...new Set([
+        ...(listaLocaisPernoite || []),
+        ...(listaVeiculosFrota || []).map(f => String(f.local_pernoite || '').trim())
+      ].filter(Boolean))].sort((a, b) => a.localeCompare(b, 'pt-BR'));
+
+      dl.innerHTML = locais.map(loc => `<option value="${loc}"></option>`).join('');
     }
 
     function popularDatalistMotoristasUsuarios() {
@@ -1454,9 +1573,6 @@
       return (listaVeiculosFrota || []).find(f => String(f.placa || '').trim().toUpperCase() === p) || null;
     }
 
-    // =========================================================================
-    // INÍCIO: Permissões, Login (usuario_frota) e Navegação
-    // =========================================================================
     function aplicarPermissoesPorPerfil() {
       const isGeral = String(nivelAcessoLogado || '').trim().toLowerCase() === 'geral';
       const btnUsuarios = document.getElementById('navUsuarios');
@@ -1482,6 +1598,7 @@
         aplicarPermissoesPorPerfil();
         popularSelectNivelAcesso();
         popularDatalistPlacasFrota();
+        popularDatalistLocaisPernoiteFrota();
         popularDatalistMotoristasUsuarios();
         popularDatalistPostosAbastecimento();
 
@@ -1590,6 +1707,7 @@
         pesquisaViagens: document.getElementById('pagePesquisaViagens'),
         combustivel: document.getElementById('pageCombustivel'),
         manutencao: document.getElementById('pageManutencao'),
+        frota: document.getElementById('pageFrota'),
         usuarios: document.getElementById('pageUsuarios')
       };
       const buttons = {
@@ -1598,6 +1716,7 @@
         pesquisaViagens: document.getElementById('navPesquisaViagens'),
         combustivel: document.getElementById('navCombustivel'),
         manutencao: document.getElementById('navManutencao'),
+        frota: document.getElementById('navFrota'),
         usuarios: document.getElementById('navUsuarios')
       };
 
@@ -1629,6 +1748,9 @@
       } else if (page === 'manutencao') {
         inicializarFormularioManutencao();
         renderizarTabelaManutencao();
+      } else if (page === 'frota') {
+        popularDatalistLocaisPernoiteFrota();
+        renderizarTabelaFrota();
       } else if (page === 'usuarios') {
         popularSelectNivelAcesso();
         renderizarTabelaUsuarios();
@@ -1637,9 +1759,160 @@
       setTimeout(setStreamlitFrameHeight, 150);
     }
 
-    // =========================================================================
-    // INÍCIO: Dashboard Veiculos (Alertas Preventivos & Resumos Dinâmicos)
-    // =========================================================================
+    function limparFormularioFrota() {
+      document.getElementById('frotaEditId').value = '';
+      document.getElementById('formCadastroFrota').reset();
+      document.getElementById('badgeModoFrota').textContent = 'Modo: Novo Veículo';
+      document.getElementById('badgeModoFrota').className = 'px-3 py-1 rounded-full text-xs font-bold bg-sky-100 text-sky-800';
+      document.getElementById('btnSalvarFrotaText').textContent = 'Salvar Veículo';
+    }
+
+    function prepararEdicaoFrota(id) {
+      const item = (listaVeiculosFrota || []).find(f => Number(f.id) === Number(id));
+      if (!item) return;
+
+      document.getElementById('frotaEditId').value = item.id;
+      document.getElementById('frotaPlaca').value = item.placa || '';
+      document.getElementById('frotaDescricao').value = item.descricao || '';
+      document.getElementById('frotaLocalPernoite').value = item.local_pernoite || '';
+      document.getElementById('frotaTipo').value = item.tipo || '';
+
+      document.getElementById('badgeModoFrota').textContent = `Editando Placa: ${item.placa}`;
+      document.getElementById('badgeModoFrota').className = 'px-3 py-1 rounded-full text-xs font-bold bg-blue-100 text-blue-800';
+      document.getElementById('btnSalvarFrotaText').textContent = 'Atualizar Veículo';
+      window.scrollTo({ top: 0, behavior: 'smooth' });
+    }
+
+    async function salvarVeiculoFrota(e) {
+      e.preventDefault();
+
+      const idRaw = document.getElementById('frotaEditId').value.trim();
+      const isEdicao = Boolean(idRaw);
+
+      const payload = {
+        acao: isEdicao ? 'editar_veiculo' : 'inserir_veiculo',
+        id: isEdicao ? Number(idRaw) : null,
+        placa: document.getElementById('frotaPlaca').value.trim().toUpperCase(),
+        descricao: document.getElementById('frotaDescricao').value.trim(),
+        local_pernoite: document.getElementById('frotaLocalPernoite').value.trim(),
+        tipo: document.getElementById('frotaTipo').value.trim()
+      };
+
+      const btn = document.getElementById('btnSalvarFrota');
+      if (btn) btn.disabled = true;
+
+      try {
+        const res = await fetch(BACKEND_API_URL, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json; charset=utf-8' },
+          body: new Blob([JSON.stringify(payload)], { type: 'application/json; charset=utf-8' })
+        });
+        const data = await res.json();
+        if (!res.ok || data.status !== 'success') {
+          throw new Error(data.detail || data.message || 'Falha ao salvar veículo.');
+        }
+
+        if (Array.isArray(data.frota)) {
+          listaVeiculosFrota = data.frota;
+          dadosDashbordFrota.frota = data.frota;
+        }
+        if (Array.isArray(data.locais_pernoite)) {
+          listaLocaisPernoite = data.locais_pernoite;
+          dadosDashbordFrota.locais_pernoite = data.locais_pernoite;
+        }
+
+        popularDatalistPlacasFrota();
+        popularDatalistLocaisPernoiteFrota();
+        popularSelectNivelAcesso();
+        limparFormularioFrota();
+        renderizarTabelaFrota();
+        alert(data.message || 'Veículo salvo com sucesso!');
+      } catch (err) {
+        alert('❌ Erro ao salvar veículo:\n' + err.message);
+      } finally {
+        if (btn) btn.disabled = false;
+      }
+    }
+
+    async function excluirVeiculoFrota(id) {
+      if (!confirm('Deseja realmente excluir este veículo da frota?')) return;
+
+      try {
+        const res = await fetch(BACKEND_API_URL, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json; charset=utf-8' },
+          body: new Blob([JSON.stringify({ acao: 'excluir_veiculo', id: Number(id) })], { type: 'application/json; charset=utf-8' })
+        });
+        const data = await res.json();
+        if (!res.ok || data.status !== 'success') {
+          throw new Error(data.detail || data.message || 'Falha ao excluir veículo.');
+        }
+
+        if (Array.isArray(data.frota)) {
+          listaVeiculosFrota = data.frota;
+          dadosDashbordFrota.frota = data.frota;
+        } else {
+          listaVeiculosFrota = listaVeiculosFrota.filter(x => Number(x.id) !== Number(id));
+          dadosDashbordFrota.frota = listaVeiculosFrota;
+        }
+        if (Array.isArray(data.locais_pernoite)) {
+          listaLocaisPernoite = data.locais_pernoite;
+          dadosDashbordFrota.locais_pernoite = data.locais_pernoite;
+        }
+
+        popularDatalistPlacasFrota();
+        popularDatalistLocaisPernoiteFrota();
+        popularSelectNivelAcesso();
+        limparFormularioFrota();
+        renderizarTabelaFrota();
+      } catch (err) {
+        alert('❌ Erro ao excluir veículo:\n' + err.message);
+      }
+    }
+
+    function renderizarTabelaFrota() {
+      const tbody = document.getElementById('tbodyFrota');
+      const contador = document.getElementById('contadorFrota');
+      if (!tbody) return;
+
+      const termo = (document.getElementById('searchFrotaLista')?.value || '').trim().toLowerCase();
+      const ordenados = [...(listaVeiculosFrota || [])].sort((a, b) =>
+        String(a.placa || '').localeCompare(String(b.placa || ''))
+      );
+
+      const filtrados = termo
+        ? ordenados.filter(f => Object.values(f).some(v => String(v || '').toLowerCase().includes(termo)))
+        : ordenados;
+
+      if (contador) contador.textContent = `${filtrados.length} veículo(s)`;
+
+      if (filtrados.length === 0) {
+        tbody.innerHTML = '<tr><td colspan="5" class="py-6 text-center text-slate-400 font-semibold">Nenhum veículo encontrado na frota.</td></tr>';
+        return;
+      }
+
+      tbody.innerHTML = filtrados.map(f => `
+        <tr class="hover:bg-slate-50 transition">
+          <td class="py-2 px-3 font-mono font-bold text-slate-900">${f.placa || '-'}</td>
+          <td class="py-2 px-3 font-semibold text-slate-800">${f.descricao || '-'}</td>
+          <td class="py-2 px-3 text-slate-600">${f.local_pernoite || '-'}</td>
+          <td class="py-2 px-3 text-slate-600">${f.tipo || '-'}</td>
+          <td class="py-2 px-3 text-right whitespace-nowrap space-x-1">
+            <button type="button" onclick="prepararEdicaoFrota(${f.id})"
+              class="px-2 py-1 rounded bg-blue-50 text-blue-700 hover:bg-blue-100 font-bold text-[10px] cursor-pointer">
+              Editar
+            </button>
+            <button type="button" onclick="excluirVeiculoFrota(${f.id})"
+              class="px-2 py-1 rounded bg-rose-50 text-rose-700 hover:bg-rose-100 font-bold text-[10px] cursor-pointer">
+              Excluir
+            </button>
+          </td>
+        </tr>
+      `).join('');
+
+      setTimeout(setStreamlitFrameHeight, 100);
+    }
+
     function prepararFiltrosDashboardVeiculos() {
       const selAno = document.getElementById('filtroDashVeicAno');
       const selMes = document.getElementById('filtroDashVeicMes');
@@ -1665,9 +1938,7 @@
         selAno.value = anoAtual;
       }
 
-      if (!selMes.value) {
-        selMes.value = mesAtual;
-      }
+      selMes.value = mesAtual;
     }
 
     function focarMesAnoAtualDashboardVeiculos() {
@@ -1827,8 +2098,9 @@
     }
 
     function atualizarDashboardVeiculos() {
-      const anoSel = document.getElementById('filtroDashVeicAno')?.value || obterDataHojeIsoLocal().substring(0, 4);
-      const mesSel = document.getElementById('filtroDashVeicMes')?.value || obterDataHojeIsoLocal().substring(5, 7);
+      const hojeIso = obterDataHojeIsoLocal();
+      const anoSel = document.getElementById('filtroDashVeicAno')?.value || hojeIso.substring(0, 4);
+      const mesSel = document.getElementById('filtroDashVeicMes')?.value || hojeIso.substring(5, 7);
       const periodoChave = `${anoSel}-${mesSel}`;
 
       const alertas = calcularAlertasManutencaoPreventiva();
@@ -2027,9 +2299,6 @@
       setTimeout(setStreamlitFrameHeight, 120);
     }
 
-    // =========================================================================
-    // INÍCIO: KPIs e Cards Compactos de Controle de Uso
-    // =========================================================================
     function focarDataHojeCarrosDia() {
       const inputData = document.getElementById('filterDataCarrosDia');
       if (inputData) {
@@ -2232,9 +2501,6 @@
       setTimeout(setStreamlitFrameHeight, 100);
     }
 
-    // =========================================================================
-    // INÍCIO: Modal de Edição / Fechamento de Viagem
-    // =========================================================================
     function abrirModalEditarViagem(idViagem, sugerirFechamentoAgora = false) {
       const v = listaViagensFrotas.find(item => Number(item.id) === Number(idViagem));
       if (!v) return;
@@ -2376,9 +2642,6 @@
       }
     }
 
-    // =========================================================================
-    // INÍCIO: Pesquisa de Viagens Realizadas (APENAS DATA OU PLACA)
-    // =========================================================================
     function limparFiltrosPesquisaViagens() {
       document.getElementById('pesqViagemData').value = '';
       document.getElementById('pesqViagemPlaca').value = '';
@@ -2464,9 +2727,6 @@
       setTimeout(setStreamlitFrameHeight, 100);
     }
 
-    // =========================================================================
-    // INÍCIO: Modal de Postos de Abastecimento
-    // =========================================================================
     function abrirModalPostos() {
       renderizarTabelaPostosModal();
       const modal = document.getElementById('modalPostosAbastecimento');
@@ -2573,9 +2833,6 @@
       }
     }
 
-    // =========================================================================
-    // INÍCIO: Controle de Combustível (tabela controle_combustivel)
-    // =========================================================================
     function aoSelecionarPlacaCombustivel() {
       const placaInput = document.getElementById('combPlaca');
       const veiculoInput = document.getElementById('combVeiculo');
@@ -2764,9 +3021,6 @@
       setTimeout(setStreamlitFrameHeight, 100);
     }
 
-    // =========================================================================
-    // INÍCIO: Manutenção de Veículos (tabela manutencao_veiculos)
-    // =========================================================================
     function aoSelecionarPlacaManutencao() {
       const placaInput = document.getElementById('manutPlaca');
       const veiculoInput = document.getElementById('manutVeiculo');
@@ -2952,9 +3206,6 @@
       setTimeout(setStreamlitFrameHeight, 100);
     }
 
-    // =========================================================================
-    // INÍCIO: Sincronização em Tempo Real (dashbord_frota)
-    // =========================================================================
     let syncEmAndamento = false;
     let assinaturaDadosAtual = '';
 
@@ -2973,7 +3224,7 @@
         if (!resultado || resultado.status !== 'success') return;
 
         const novasViagens = resultado.viagens || [];
-        const novaAssinatura = JSON.stringify(novasViagens) + JSON.stringify(resultado.combustivel || []) + JSON.stringify(resultado.manutencoes || []);
+        const novaAssinatura = JSON.stringify(novasViagens) + JSON.stringify(resultado.combustivel || []) + JSON.stringify(resultado.manutencoes || []) + JSON.stringify(resultado.frota || []);
 
         if (forcarRender || novaAssinatura !== assinaturaDadosAtual) {
           assinaturaDadosAtual = novaAssinatura;
@@ -2982,7 +3233,9 @@
 
           if (Array.isArray(resultado.frota)) {
             listaVeiculosFrota = resultado.frota;
+            dadosDashbordFrota.frota = resultado.frota;
             popularDatalistPlacasFrota();
+            popularDatalistLocaisPernoiteFrota();
           }
           if (Array.isArray(resultado.combustivel)) {
             listaCombustivel = resultado.combustivel;
@@ -3003,6 +3256,7 @@
           }
           if (Array.isArray(resultado.locais_pernoite)) {
             listaLocaisPernoite = resultado.locais_pernoite;
+            dadosDashbordFrota.locais_pernoite = resultado.locais_pernoite;
             popularSelectNivelAcesso();
           }
           atualizarDashboardFrotas();
@@ -3010,6 +3264,7 @@
           filtrarHistoricoViagens();
           renderizarTabelaCombustivel();
           renderizarTabelaManutencao();
+          renderizarTabelaFrota();
           renderizarTabelaUsuarios();
         }
       } catch (e) {
@@ -3031,9 +3286,6 @@
       }
     }, 20000);
 
-    // =========================================================================
-    // INÍCIO: CRUD de Usuários (usuario_frota) + Nível de Acesso (frota.local_pernoite)
-    // =========================================================================
     function popularSelectNivelAcesso(valorSelecionado = '') {
       const selectAcesso = document.getElementById('usrAcesso');
       if (!selectAcesso) return;
@@ -3292,9 +3544,6 @@
       }
     }
 
-    // =========================================================================
-    // INÍCIO: Inicialização Segura da Aplicação via Streamlit Render Event
-    // =========================================================================
     window.__inicializarAppComDadosStreamlit = function(args) {
       window.__SUPABASE_URL = args.supabase_url || "";
       window.__SUPABASE_ANON_KEY = args.supabase_key || "";
@@ -3318,7 +3567,7 @@
         listaCombustivel = Array.isArray(dadosDashbordFrota.combustivel) ? dadosDashbordFrota.combustivel : [];
         listaPostosAbastecimento = Array.isArray(dadosDashbordFrota.postos) ? dadosDashbordFrota.postos : [];
         listaManutencoes = Array.isArray(dadosDashbordFrota.manutencoes) ? dadosDashbordFrota.manutencoes : [];
-        assinaturaDadosAtual = JSON.stringify(listaViagensFrotas) + JSON.stringify(listaCombustivel) + JSON.stringify(listaManutencoes);
+        assinaturaDadosAtual = JSON.stringify(listaViagensFrotas) + JSON.stringify(listaCombustivel) + JSON.stringify(listaManutencoes) + JSON.stringify(listaVeiculosFrota);
 
         const inputDataDia = document.getElementById('filterDataCarrosDia');
         if (inputDataDia && !inputDataDia.value) {
