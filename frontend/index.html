@@ -2418,9 +2418,9 @@
       const dataFoco = inputData.value || obterDataHojeIsoLocal();
 
       const viagensDoDia = listaViagensFrotas.filter(v => {
-        const dtIni = parseDateToYMD(v.data_inicial);
+        if (isViagemEmAberto(v)) return false;
         const dtFim = parseDateToYMD(v.data_final);
-        return dtIni === dataFoco || dtFim === dataFoco;
+        return dtFim === dataFoco;
       });
 
       if (badge) {
@@ -2430,7 +2430,7 @@
       if (viagensDoDia.length === 0) {
         grid.innerHTML = `
           <div class="col-span-full text-center py-5 text-slate-400 text-xs font-semibold bg-slate-50 rounded-xl border border-dashed border-slate-200">
-            Nenhum carro utilizado na data ${dataIsoParaPtBr(dataFoco)}.
+            Nenhum carro finalizado na data ${dataIsoParaPtBr(dataFoco)}.
           </div>
         `;
         lucide.createIcons();
@@ -2439,21 +2439,14 @@
       }
 
       grid.innerHTML = viagensDoDia.map(v => {
-        const aberto = isViagemEmAberto(v);
         const hrIni = v.hora_inicial ? String(v.hora_inicial).substring(0, 5) : '--:--';
         const hrFim = v.hora_final ? String(v.hora_final).substring(0, 5) : '--:--';
         const kmPerc = Number(v.km_percorrido) > 0
           ? Number(v.km_percorrido)
-          : (!aberto ? Math.max(0, (Number(v.km_final) || 0) - (Number(v.km_inicial) || 0)) : 0);
-
-        const badgeStatus = aberto
-          ? `<span class="px-1.5 py-0.5 rounded-full text-[9px] font-bold bg-amber-100 text-amber-800 border border-amber-300 shrink-0">Aberto</span>`
-          : `<span class="px-1.5 py-0.5 rounded-full text-[9px] font-bold bg-emerald-100 text-emerald-800 border border-emerald-300 shrink-0">Concluída</span>`;
-
-        const borderClass = aberto ? 'border-amber-200 bg-amber-50/20' : 'border-slate-200 bg-white';
+          : Math.max(0, (Number(v.km_final) || 0) - (Number(v.km_inicial) || 0));
 
         return `
-          <div class="rounded-xl border ${borderClass} p-3 shadow-sm flex flex-col justify-between gap-2 hover:shadow transition">
+          <div class="rounded-xl border border-slate-200 bg-white p-3 shadow-sm flex flex-col justify-between gap-2 hover:shadow transition">
             <div class="space-y-1.5">
               <div class="flex items-center justify-between gap-1.5">
                 <div class="flex items-center gap-1.5 min-w-0">
@@ -2462,7 +2455,7 @@
                   </span>
                   <span class="text-xs font-extrabold text-slate-900 truncate" title="${v.veiculo || ''}">${v.veiculo || 'Veículo'}</span>
                 </div>
-                ${badgeStatus}
+                <span class="px-1.5 py-0.5 rounded-full text-[9px] font-bold bg-emerald-100 text-emerald-800 border border-emerald-300 shrink-0">Concluída</span>
               </div>
 
               <div class="grid grid-cols-2 gap-x-2 gap-y-1 text-[11px] bg-slate-50 px-2.5 py-2 rounded-lg border border-slate-200/70">
@@ -2480,23 +2473,23 @@
                 </div>
                 <div>
                   <span class="text-[9px] font-bold text-slate-400 uppercase">Retorno: </span>
-                  <span class="font-semibold text-slate-700">${v.data_final ? hrFim : 'Em rota'}</span>
+                  <span class="font-semibold text-slate-700">${hrFim}</span>
                 </div>
                 <div>
                   <span class="text-[9px] font-bold text-slate-400 uppercase">Km: </span>
-                  <span class="font-mono font-semibold text-slate-700">${formatarNumeroBr(v.km_inicial, 0)}→${v.km_final ? formatarNumeroBr(v.km_final, 0) : '...'}</span>
+                  <span class="font-mono font-semibold text-slate-700">${formatarNumeroBr(v.km_inicial, 0)}→${formatarNumeroBr(v.km_final, 0)}</span>
                 </div>
                 <div class="text-right">
                   <span class="text-[9px] font-bold text-slate-400 uppercase">Rodado: </span>
-                  <span class="font-mono font-bold text-emerald-700">${aberto ? '-' : formatarNumeroBr(kmPerc, 1) + ' km'}</span>
+                  <span class="font-mono font-bold text-emerald-700">${formatarNumeroBr(kmPerc, 1)} km</span>
                 </div>
               </div>
             </div>
 
-            <button type="button" onclick="abrirModalEditarViagem(${v.id}, ${aberto})"
+            <button type="button" onclick="abrirModalEditarViagem(${v.id}, false)"
               class="w-full py-1 px-2.5 rounded-lg border border-slate-300 bg-white hover:bg-slate-50 text-slate-700 text-[11px] font-bold transition flex items-center justify-center gap-1 cursor-pointer">
               <i data-lucide="edit-2" class="w-3 h-3 text-sky-600"></i>
-              ${aberto ? 'Fechar / Editar' : 'Editar'}
+              Editar
             </button>
           </div>
         `;
