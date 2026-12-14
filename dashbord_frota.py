@@ -125,7 +125,19 @@ def serializar_linha(row: Dict[str, Any]) -> Dict[str, Any]:
     return item
 
 
-def carregar_frota_completa(cur) -> tuple:
+def carregar_usuarios_frota(cur) -> list:
+    try:
+        cur.execute("SELECT id, nome, usuario, senha, acesso FROM usuario_frota ORDER BY nome ASC")
+        return [dict(u) for u in (cur.fetchall() or [])]
+    except Exception:
+        try:
+            cur.execute("SELECT nome, usuario, senha, acesso FROM usuario_frota ORDER BY nome ASC")
+            return [dict(u) for u in (cur.fetchall() or [])]
+        except Exception:
+            return []
+
+
+def carregar_frota_e_locais(cur) -> tuple:
     try:
         cur.execute("""
             SELECT id,
@@ -137,26 +149,14 @@ def carregar_frota_completa(cur) -> tuple:
             ORDER BY placa ASC
         """)
         frota = [dict(f) for f in (cur.fetchall() or [])]
-        locais = sorted(list(set([
+        locais_pernoite = sorted(list(set([
             str(f.get("local_pernoite") or "").strip()
             for f in frota
             if str(f.get("local_pernoite") or "").strip()
         ])))
-        return frota, locais
+        return frota, locais_pernoite
     except Exception:
         return [], []
-
-
-def carregar_usuarios_frota(cur) -> list:
-    try:
-        cur.execute("SELECT id, nome, usuario, senha, acesso FROM usuario_frota ORDER BY nome ASC")
-        return [dict(u) for u in (cur.fetchall() or [])]
-    except Exception:
-        try:
-            cur.execute("SELECT nome, usuario, senha, acesso FROM usuario_frota ORDER BY nome ASC")
-            return [dict(u) for u in (cur.fetchall() or [])]
-        except Exception:
-            return []
 
 
 def carregar_postos_abastecimento(cur) -> list:
@@ -230,7 +230,7 @@ def carregar_dados_iniciais_banco() -> Dict[str, Any]:
     with get_db_connection(autocommit=True) as conn:
         with conn.cursor() as cur:
             usuarios = carregar_usuarios_frota(cur)
-            frota, locais_pernoite = carregar_frota_completa(cur)
+            frota, locais_pernoite = carregar_frota_e_locais(cur)
 
             cur.execute("""
                 SELECT id,
@@ -308,65 +308,6 @@ def processar_acao_banco(payload: Dict[str, Any]) -> Dict[str, Any]:
                     return {"status": "error", "message": "Usuário ou senha incorretos na tabela usuario_frota."}
                 return {"status": "success", "usuario": dict(user_row)}
 
-            elif acao in ["inserir_veiculo", "editar_veiculo"]:
-                placa = str(payload.get("placa") or "").strip().upper()
-                descricao = str(payload.get("descricao") or "").strip()
-                local_pernoite = str(payload.get("local_pernoite") or "").strip()
-                tipo = str(payload.get("tipo") or "").strip()
-
-                if not placa or not descricao or not local_pernoite or not tipo:
-                    raise ValueError("Placa, veículo (descrição), local de pernoite e tipo são obrigatórios.")
-
-                novo_id = None
-                if acao == "inserir_veiculo":
-                    cur.execute("SELECT 1 FROM frota WHERE UPPER(TRIM(placa)) = %s", (placa,))
-                    if cur.fetchone():
-                        raise ValueError(f"A placa '{placa}' já está cadastrada na frota.")
-                    cur.execute("""
-                        INSERT INTO frota (placa, descricao, local_pernoite, tipo)
-                        VALUES (%s, %s, %s, %s)
-                        RETURNING id
-                    """, (placa, descricao, local_pernoite, tipo))
-                    row_id = cur.fetchone()
-                    novo_id = row_id["id"] if row_id else None
-                else:
-                    veic_id = payload.get("id")
-                    if not veic_id:
-                        raise ValueError("ID do veículo ausente para edição.")
-                    cur.execute("""
-                        UPDATE frota
-                        SET placa = %s,
-                            descricao = %s,
-                            local_pernoite = %s,
-                            tipo = %s
-                        WHERE id = %s
-                    """, (placa, descricao, local_pernoite, tipo, int(veic_id)))
-                    novo_id = int(veic_id)
-
-                conn.commit()
-                frota_att, locais_att = carregar_frota_completa(cur)
-                return {
-                    "status": "success",
-                    "id": novo_id,
-                    "frota": frota_att,
-                    "locais_pernoite": locais_att,
-                    "message": "Veículo salvo com sucesso na tabela frota."
-                }
-
-            elif acao == "excluir_veiculo":
-                veic_id = payload.get("id")
-                if not veic_id:
-                    raise ValueError("ID do veículo ausente para exclusão.")
-                cur.execute("DELETE FROM frota WHERE id = %s", (int(veic_id),))
-                conn.commit()
-                frota_att, locais_att = carregar_frota_completa(cur)
-                return {
-                    "status": "success",
-                    "frota": frota_att,
-                    "locais_pernoite": locais_att,
-                    "message": "Veículo excluído com sucesso."
-                }
-
             elif acao == "editar_viagem":
                 viagem_id = payload.get("id")
                 if not viagem_id:
@@ -413,6 +354,65 @@ def processar_acao_banco(payload: Dict[str, Any]) -> Dict[str, Any]:
 
                 conn.commit()
                 return {"status": "success", "message": "Viagem atualizada com sucesso."}
+
+            elif acao in ["inserir_veiculo", "editar_veiculo"]:
+                placa = str(payload.get("placa") or "").strip().upper()
+                descricao = str(payload.get("descricao") or "").strip()
+                local_pernoite = str(payload.get("local_pernoite") or "").strip()
+                tipo = str(payload.get("tipo") or "").strip()
+
+                if not placa or not descricao or not local_pernoite or not tipo:
+                    raise ValueError("Placa, veículo, local de pernoite e tipo são obrigatórios.")
+
+                novo_id = None
+                if acao == "inserir_veiculo":
+                    cur.execute("SELECT id FROM frota WHERE UPPER(TRIM(placa)) = %s LIMIT 1", (placa,))
+                    if cur.fetchone():
+                        raise ValueError(f"A placa '{placa}' já está cadastrada na tabela frota.")
+                    cur.execute("""
+                        INSERT INTO frota (placa, descricao, local_pernoite, tipo)
+                        VALUES (%s, %s, %s, %s)
+                        RETURNING id
+                    """, (placa, descricao, local_pernoite, tipo))
+                    row_id = cur.fetchone()
+                    novo_id = row_id["id"] if row_id else None
+                else:
+                    veic_id = payload.get("id")
+                    if not veic_id:
+                        raise ValueError("ID do veículo ausente para edição.")
+                    cur.execute("""
+                        UPDATE frota
+                        SET placa = %s,
+                            descricao = %s,
+                            local_pernoite = %s,
+                            tipo = %s
+                        WHERE id = %s
+                    """, (placa, descricao, local_pernoite, tipo, int(veic_id)))
+                    novo_id = int(veic_id)
+
+                conn.commit()
+                frota_atualizada, locais_atualizados = carregar_frota_e_locais(cur)
+                return {
+                    "status": "success",
+                    "id": novo_id,
+                    "frota": frota_atualizada,
+                    "locais_pernoite": locais_atualizados,
+                    "message": "Veículo salvo com sucesso em frota."
+                }
+
+            elif acao == "excluir_veiculo":
+                veic_id = payload.get("id")
+                if not veic_id:
+                    raise ValueError("ID do veículo ausente para exclusão.")
+                cur.execute("DELETE FROM frota WHERE id = %s", (int(veic_id),))
+                conn.commit()
+                frota_atualizada, locais_atualizados = carregar_frota_e_locais(cur)
+                return {
+                    "status": "success",
+                    "frota": frota_atualizada,
+                    "locais_pernoite": locais_atualizados,
+                    "message": "Veículo excluído com sucesso."
+                }
 
             elif acao == "inserir_posto":
                 nome_posto = str(payload.get("nome") or "").strip()
