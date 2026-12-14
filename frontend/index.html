@@ -423,7 +423,7 @@
               Manutenção de Veículos
             </button>
             <button id="navFrota" type="button"
-              class="nav-btn inactive flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-semibold transition cursor-pointer"
+              class="hidden nav-btn inactive flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-semibold transition cursor-pointer"
               onclick="switchPage('frota')">
               <i data-lucide="car" class="w-3.5 h-3.5"></i>
               Frota
@@ -1239,7 +1239,7 @@
       </div>
 
       <!-- ========================================================================= -->
-      <!-- PÁGINA 4B: FROTA (tabela frota)                                           -->
+      <!-- PÁGINA 4B: FROTA (tabela frota - APENAS ACESSO GERAL)                    -->
       <!-- ========================================================================= -->
       <div id="pageFrota" class="hidden space-y-4">
         <div class="bg-white rounded-2xl shadow-sm border border-slate-200 p-4 sm:p-5">
@@ -1342,7 +1342,7 @@
       </div>
 
       <!-- ========================================================================= -->
-      <!-- PÁGINA 5: CADASTRO DE USUÁRIOS (tabela usuario_frota)                     -->
+      <!-- PÁGINA 5: CADASTRO DE USUÁRIOS (tabela usuario_frota - APENAS GERAL)      -->
       <!-- ========================================================================= -->
       <div id="pageUsuarios" class="hidden space-y-4">
         <div class="bg-white rounded-2xl shadow-sm border border-slate-200 p-5">
@@ -1523,14 +1523,14 @@
 
     function isAcessoGeral() {
       const acc = normalizarTextoAcesso(nivelAcessoLogado);
-      return !acc || acc === 'geral' || acc === 'todas' || acc === 'todos' || acc === 'adm' || acc === 'admin';
+      return acc === 'geral';
     }
 
     function localPertenceAoAcesso(localStr) {
       if (isAcessoGeral()) return true;
       const acc = normalizarTextoAcesso(nivelAcessoLogado);
       const loc = normalizarTextoAcesso(localStr);
-      if (!loc) return false;
+      if (!acc || !loc) return false;
       return loc === acc || loc.includes(acc) || acc.includes(loc);
     }
 
@@ -1617,7 +1617,7 @@
           .filter(u => {
             if (isAcessoGeral()) return true;
             const acc = normalizarTextoAcesso(u.acesso || u.Acesso || '');
-            return !acc || acc === 'geral' || localPertenceAoAcesso(acc);
+            return acc === 'geral' || localPertenceAoAcesso(acc);
           })
           .map(u => String(u.nome || u.Nome || '').trim())
           .filter(Boolean)
@@ -1657,10 +1657,14 @@
     }
 
     function aplicarPermissoesPorPerfil() {
-      const isGeral = String(nivelAcessoLogado || '').trim().toLowerCase() === 'geral';
+      const geral = isAcessoGeral();
+      const btnFrota = document.getElementById('navFrota');
       const btnUsuarios = document.getElementById('navUsuarios');
+      if (btnFrota) {
+        btnFrota.classList.toggle('hidden', !geral);
+      }
       if (btnUsuarios) {
-        btnUsuarios.classList.toggle('hidden', !isGeral);
+        btnUsuarios.classList.toggle('hidden', !geral);
       }
       const badgeHeader = document.getElementById('badgeHeaderNivelAcesso');
       if (badgeHeader) badgeHeader.innerText = nivelAcessoLogado || 'Operacional';
@@ -1690,8 +1694,7 @@
           abaDesejada = sessionStorage.getItem('dashbord_frota_aba') || 'dashboardFrotas';
         } catch (e) { }
 
-        const isGeral = String(nivelAcessoLogado || '').trim().toLowerCase() === 'geral';
-        if (!isGeral && abaDesejada === 'usuarios') {
+        if (!isAcessoGeral() && (abaDesejada === 'usuarios' || abaDesejada === 'frota')) {
           abaDesejada = 'dashboardFrotas';
         }
 
@@ -1775,10 +1778,10 @@
     }
 
     function switchPage(page) {
-      const isGeral = String(nivelAcessoLogado || '').trim().toLowerCase() === 'geral';
+      const geral = isAcessoGeral();
 
-      if (page === 'usuarios' && !isGeral) {
-        alert('⛔ Acesso Restrito:\nSeu perfil não tem permissão para acessar esta página.');
+      if ((page === 'usuarios' || page === 'frota') && !geral) {
+        alert('⛔ Acesso Restrito:\nSeu nível de acesso permite visualizar apenas os dados da sua unidade.');
         switchPage('dashboardFrotas');
         return;
       }
@@ -1855,9 +1858,6 @@
     function limparFormularioFrota() {
       document.getElementById('frotaEditId').value = '';
       document.getElementById('formCadastroFrota').reset();
-      if (!isAcessoGeral() && nivelAcessoLogado) {
-        document.getElementById('frotaLocalPernoite').value = nivelAcessoLogado;
-      }
       document.getElementById('badgeModoFrota').textContent = 'Modo: Novo Veículo';
       document.getElementById('badgeModoFrota').className = 'px-3 py-1 rounded-full text-xs font-bold bg-sky-100 text-sky-800';
       document.getElementById('btnSalvarFrotaText').textContent = 'Salvar Veículo';
