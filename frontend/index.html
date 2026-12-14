@@ -563,7 +563,7 @@
                     0 viagem(ns)
                   </span>
                 </h2>
-                <p class="text-[11px] text-slate-500">Viagens iniciadas ou encerradas na data em foco</p>
+                <p class="text-[11px] text-slate-500">Viagens finalizadas na data em foco</p>
               </div>
             </div>
 
@@ -1149,15 +1149,19 @@
                   class="w-full text-xs rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-slate-800">
               </div>
 
-             <div class="sm:col-span-2">
+              <div class="sm:col-span-2">
                 <label class="block text-[11px] font-bold text-slate-700 mb-1">Descrição do Serviço *</label>
-                <input list="listaDescricoesServicoManut" type="text" id="manutDescricao" required
-                  placeholder="Selecione ou digite o serviço realizado..."
-                  class="w-full text-xs rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-slate-800">
-                <datalist id="listaDescricoesServicoManut">
-                  <option value="Troca de Óleo"></option>
-                  <option value="Correia Dentada / Corrente de Comando"></option>
-                </datalist>
+                <div class="flex flex-col sm:flex-row gap-1.5">
+                  <select id="manutDescricaoPreset" onchange="aplicarPresetDescricaoManutencao(this)"
+                    class="sm:w-52 text-xs font-semibold rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-slate-700 cursor-pointer">
+                    <option value="">Opção rápida...</option>
+                    <option value="Troca de Óleo">Troca de Óleo</option>
+                    <option value="Correia Dentada / Corrente de Comando">Correia Dentada / Corrente de Comando</option>
+                  </select>
+                  <input type="text" id="manutDescricao" required
+                    placeholder="Selecione na opção rápida ou digite outro serviço..."
+                    class="flex-1 text-xs rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-slate-800">
+                </div>
               </div>
 
               <div>
@@ -1505,12 +1509,80 @@
       return !(temDataFim && temKmFim);
     }
 
+    function normalizarTextoAcesso(txt) {
+      return String(txt || '')
+        .normalize('NFD')
+        .replace(/[\u0300-\u036f]/g, '')
+        .trim()
+        .toLowerCase();
+    }
+
+    function limparPlacaAcesso(p) {
+      return String(p || '').replace(/[^A-Za-z0-9]/g, '').toUpperCase();
+    }
+
+    function isAcessoGeral() {
+      const acc = normalizarTextoAcesso(nivelAcessoLogado);
+      return !acc || acc === 'geral' || acc === 'todas' || acc === 'todos' || acc === 'adm' || acc === 'admin';
+    }
+
+    function localPertenceAoAcesso(localStr) {
+      if (isAcessoGeral()) return true;
+      const acc = normalizarTextoAcesso(nivelAcessoLogado);
+      const loc = normalizarTextoAcesso(localStr);
+      if (!loc) return false;
+      return loc === acc || loc.includes(acc) || acc.includes(loc);
+    }
+
+    function obterFrotaPermitida() {
+      const base = Array.isArray(listaVeiculosFrota) ? listaVeiculosFrota : [];
+      if (isAcessoGeral()) return base;
+      return base.filter(f => localPertenceAoAcesso(f.local_pernoite));
+    }
+
+    function obterConjuntoPlacasPermitidas() {
+      const frotaPerm = obterFrotaPermitida();
+      const setPlacas = new Set();
+      frotaPerm.forEach(f => {
+        const p = limparPlacaAcesso(f.placa);
+        if (p) setPlacas.add(p);
+      });
+      return setPlacas;
+    }
+
+    function placaPermitidaNoAcesso(placa, filialFallback = '') {
+      if (isAcessoGeral()) return true;
+      const p = limparPlacaAcesso(placa);
+      const conjunto = obterConjuntoPlacasPermitidas();
+      if (p && conjunto.has(p)) return true;
+      if (filialFallback && localPertenceAoAcesso(filialFallback)) return true;
+      return false;
+    }
+
+    function obterViagensPermitidas() {
+      const base = Array.isArray(listaViagensFrotas) ? listaViagensFrotas : [];
+      if (isAcessoGeral()) return base;
+      return base.filter(v => placaPermitidaNoAcesso(v.placa));
+    }
+
+    function obterCombustivelPermitido() {
+      const base = Array.isArray(listaCombustivel) ? listaCombustivel : [];
+      if (isAcessoGeral()) return base;
+      return base.filter(c => placaPermitidaNoAcesso(c.placa));
+    }
+
+    function obterManutencoesPermitidas() {
+      const base = Array.isArray(listaManutencoes) ? listaManutencoes : [];
+      if (isAcessoGeral()) return base;
+      return base.filter(m => placaPermitidaNoAcesso(m.placa, m.filial));
+    }
+
     function popularDatalistPlacasFrota() {
       const dl = document.getElementById('listaPlacasFrota');
       if (!dl) return;
 
       const mapaPlacas = new Map();
-      (listaVeiculosFrota || []).forEach(f => {
+      obterFrotaPermitida().forEach(f => {
         const p = String(f.placa || '').trim().toUpperCase();
         if (p) mapaPlacas.set(p, String(f.descricao || '').trim());
       });
@@ -1530,8 +1602,8 @@
 
       const locais = [...new Set([
         ...(listaLocaisPernoite || []),
-        ...(listaVeiculosFrota || []).map(f => String(f.local_pernoite || '').trim())
-      ].filter(Boolean))].sort((a, b) => a.localeCompare(b, 'pt-BR'));
+        ...obterFrotaPermitida().map(f => String(f.local_pernoite || '').trim())
+      ].filter(loc => loc && localPertenceAoAcesso(loc)))].sort((a, b) => a.localeCompare(b, 'pt-BR'));
 
       dl.innerHTML = locais.map(loc => `<option value="${loc}"></option>`).join('');
     }
@@ -1542,6 +1614,11 @@
 
       const nomes = [...new Set(
         (dadosDashbordFrota.usuarios || [])
+          .filter(u => {
+            if (isAcessoGeral()) return true;
+            const acc = normalizarTextoAcesso(u.acesso || u.Acesso || '');
+            return !acc || acc === 'geral' || localPertenceAoAcesso(acc);
+          })
           .map(u => String(u.nome || u.Nome || '').trim())
           .filter(Boolean)
       )].sort((a, b) => a.localeCompare(b, 'pt-BR'));
@@ -1560,6 +1637,7 @@
 
       const nomes = [...new Set(
         (listaPostosAbastecimento || [])
+          .filter(p => localPertenceAoAcesso(p.cidade))
           .map(p => String(p.nome || '').trim())
           .filter(Boolean)
       )].sort((a, b) => a.localeCompare(b, 'pt-BR'));
@@ -1573,9 +1651,9 @@
     }
 
     function buscarVeiculoFrotaPorPlaca(placaDigitada) {
-      const p = String(placaDigitada || '').trim().toUpperCase();
+      const p = limparPlacaAcesso(placaDigitada);
       if (!p) return null;
-      return (listaVeiculosFrota || []).find(f => String(f.placa || '').trim().toUpperCase() === p) || null;
+      return obterFrotaPermitida().find(f => limparPlacaAcesso(f.placa) === p) || null;
     }
 
     function aplicarPermissoesPorPerfil() {
@@ -1764,16 +1842,29 @@
       setTimeout(setStreamlitFrameHeight, 150);
     }
 
+    function aplicarPresetDescricaoManutencao(sel) {
+      if (!sel || !sel.value) return;
+      const inputDesc = document.getElementById('manutDescricao');
+      if (inputDesc) {
+        inputDesc.value = sel.value;
+        inputDesc.focus();
+      }
+      sel.value = '';
+    }
+
     function limparFormularioFrota() {
       document.getElementById('frotaEditId').value = '';
       document.getElementById('formCadastroFrota').reset();
+      if (!isAcessoGeral() && nivelAcessoLogado) {
+        document.getElementById('frotaLocalPernoite').value = nivelAcessoLogado;
+      }
       document.getElementById('badgeModoFrota').textContent = 'Modo: Novo Veículo';
       document.getElementById('badgeModoFrota').className = 'px-3 py-1 rounded-full text-xs font-bold bg-sky-100 text-sky-800';
       document.getElementById('btnSalvarFrotaText').textContent = 'Salvar Veículo';
     }
 
     function prepararEdicaoFrota(id) {
-      const item = (listaVeiculosFrota || []).find(f => Number(f.id) === Number(id));
+      const item = obterFrotaPermitida().find(f => Number(f.id) === Number(id));
       if (!item) return;
 
       document.getElementById('frotaEditId').value = item.id;
@@ -1881,7 +1972,7 @@
       if (!tbody) return;
 
       const termo = (document.getElementById('searchFrotaLista')?.value || '').trim().toLowerCase();
-      const ordenados = [...(listaVeiculosFrota || [])].sort((a, b) =>
+      const ordenados = [...obterFrotaPermitida()].sort((a, b) =>
         String(a.placa || '').localeCompare(String(b.placa || ''))
       );
 
@@ -1928,7 +2019,7 @@
       const mesAtual = hojeIso.substring(5, 7);
 
       const anosSet = new Set([anoAtual]);
-      [...(listaCombustivel || []), ...(listaManutencoes || []), ...(listaViagensFrotas || [])].forEach(item => {
+      [...obterCombustivelPermitido(), ...obterManutencoesPermitidas(), ...obterViagensPermitidas()].forEach(item => {
         const ymd = parseDateToYMD(item.data || item.data_inicial);
         if (ymd && ymd.length >= 4) anosSet.add(ymd.substring(0, 4));
       });
@@ -1967,11 +2058,11 @@
     }
 
     function obterKmAtualPorPlaca(placa) {
-      const p = String(placa || '').trim().toUpperCase();
+      const p = limparPlacaAcesso(placa);
       let maxKm = 0;
 
-      (listaViagensFrotas || []).forEach(v => {
-        if (String(v.placa || '').trim().toUpperCase() === p) {
+      obterViagensPermitidas().forEach(v => {
+        if (limparPlacaAcesso(v.placa) === p) {
           const kmIni = Number(v.km_inicial) || 0;
           const kmFim = Number(v.km_final) || 0;
           if (kmIni > maxKm) maxKm = kmIni;
@@ -1979,15 +2070,15 @@
         }
       });
 
-      (listaManutencoes || []).forEach(m => {
-        if (String(m.placa || '').trim().toUpperCase() === p) {
+      obterManutencoesPermitidas().forEach(m => {
+        if (limparPlacaAcesso(m.placa) === p) {
           const kmM = Number(m.km) || 0;
           if (kmM > maxKm) maxKm = kmM;
         }
       });
 
-      (listaCombustivel || []).forEach(c => {
-        if (String(c.placa || '').trim().toUpperCase() === p) {
+      obterCombustivelPermitido().forEach(c => {
+        if (limparPlacaAcesso(c.placa) === p) {
           const obsMatch = String(c.observacao || '').match(/(\d+(?:[.,]\d+)?)\s*km/i);
           if (obsMatch) {
             const kmObs = parseFloat(obsMatch[1].replace(',', '.')) || 0;
@@ -2003,8 +2094,8 @@
       const alertas = [];
       const placasMap = new Map();
 
-      (listaVeiculosFrota || []).forEach(f => {
-        const p = String(f.placa || '').trim().toUpperCase();
+      obterFrotaPermitida().forEach(f => {
+        const p = limparPlacaAcesso(f.placa);
         if (p) {
           placasMap.set(p, {
             placa: p,
@@ -2014,9 +2105,13 @@
         }
       });
 
-      [...(listaManutencoes || []), ...(listaCombustivel || []), ...(listaViagensFrotas || [])].forEach(item => {
-        const p = String(item.placa || '').trim().toUpperCase();
-        if (p && !placasMap.has(p)) {
+      const manutPerm = obterManutencoesPermitidas();
+      const combPerm = obterCombustivelPermitido();
+      const viagensPerm = obterViagensPermitidas();
+
+      [...manutPerm, ...combPerm, ...viagensPerm].forEach(item => {
+        const p = limparPlacaAcesso(item.placa);
+        if (p && !placasMap.has(p) && placaPermitidaNoAcesso(p, item.filial)) {
           placasMap.set(p, {
             placa: p,
             veiculo: String(item.veiculo || '').trim() || 'Veículo',
@@ -2025,7 +2120,7 @@
         }
       });
 
-      const manutOrdenadas = [...(listaManutencoes || [])].sort((a, b) => {
+      const manutOrdenadas = [...manutPerm].sort((a, b) => {
         const dA = parseDateToYMD(a.data);
         const dB = parseDateToYMD(b.data);
         if (dA !== dB) return dB.localeCompare(dA);
@@ -2038,7 +2133,7 @@
         const isCaminhao = tipoNorm.includes('caminh') || tipoNorm.includes('truck') || tipoNorm.includes('cavalo');
 
         const kmAtual = obterKmAtualPorPlaca(placa);
-        const manutsPlaca = manutOrdenadas.filter(m => String(m.placa || '').trim().toUpperCase() === placa);
+        const manutsPlaca = manutOrdenadas.filter(m => limparPlacaAcesso(m.placa) === placa);
 
         let intervaloOleo = 10000;
         let margemOleo = 1000;
@@ -2108,6 +2203,9 @@
       const mesSel = document.getElementById('filtroDashVeicMes')?.value || hojeIso.substring(5, 7);
       const periodoChave = `${anoSel}-${mesSel}`;
 
+      const combPermitido = obterCombustivelPermitido();
+      const manutPermitida = obterManutencoesPermitidas();
+
       const alertas = calcularAlertasManutencaoPreventiva();
       const gridAlertas = document.getElementById('gridAlertasManutencao');
       const badgeAlertas = document.getElementById('badgeQtdAlertasManut');
@@ -2152,10 +2250,10 @@
         }
       }
 
-      const combAno = (listaCombustivel || []).filter(c => parseDateToYMD(c.data).startsWith(anoSel + '-'));
+      const combAno = combPermitido.filter(c => parseDateToYMD(c.data).startsWith(anoSel + '-'));
       const combMes = combAno.filter(c => parseDateToYMD(c.data).startsWith(periodoChave + '-'));
 
-      const manutAno = (listaManutencoes || []).filter(m => parseDateToYMD(m.data).startsWith(anoSel + '-'));
+      const manutAno = manutPermitida.filter(m => parseDateToYMD(m.data).startsWith(anoSel + '-'));
       const manutMes = manutAno.filter(m => parseDateToYMD(m.data).startsWith(periodoChave + '-'));
 
       const totalCombMes = combMes.reduce((acc, c) => acc + (Number(c.valor) || 0), 0);
@@ -2234,8 +2332,8 @@
 
       const mapaVeiculos = new Map();
       const garantirVeiculoResumo = (placa, veiculo, tipo) => {
-        const p = String(placa || '').trim().toUpperCase();
-        if (!p) return null;
+        const p = limparPlacaAcesso(placa);
+        if (!p || !placaPermitidaNoAcesso(p)) return null;
         if (!mapaVeiculos.has(p)) {
           const cad = buscarVeiculoFrotaPorPlaca(p);
           mapaVeiculos.set(p, {
@@ -2250,6 +2348,10 @@
         }
         return mapaVeiculos.get(p);
       };
+
+      obterFrotaPermitida().forEach(f => {
+        garantirVeiculoResumo(f.placa, f.descricao, f.tipo);
+      });
 
       combAno.forEach(c => {
         const reg = garantirVeiculoResumo(c.placa, c.veiculo, c.tipo);
@@ -2313,9 +2415,10 @@
     }
 
     function atualizarDashboardFrotas() {
-      const totalViagens = listaViagensFrotas.length;
-      const viagensAbertas = listaViagensFrotas.filter(isViagemEmAberto);
-      const viagensConcluidas = listaViagensFrotas.filter(v => !isViagemEmAberto(v));
+      const viagensPerm = obterViagensPermitidas();
+      const totalViagens = viagensPerm.length;
+      const viagensAbertas = viagensPerm.filter(isViagemEmAberto);
+      const viagensConcluidas = viagensPerm.filter(v => !isViagemEmAberto(v));
 
       let kmTotalRodado = 0;
       viagensConcluidas.forEach(v => {
@@ -2417,7 +2520,7 @@
 
       const dataFoco = inputData.value || obterDataHojeIsoLocal();
 
-      const viagensDoDia = listaViagensFrotas.filter(v => {
+      const viagensDoDia = obterViagensPermitidas().filter(v => {
         if (isViagemEmAberto(v)) return false;
         const dtFim = parseDateToYMD(v.data_final);
         return dtFim === dataFoco;
@@ -2500,7 +2603,7 @@
     }
 
     function abrirModalEditarViagem(idViagem, sugerirFechamentoAgora = false) {
-      const v = listaViagensFrotas.find(item => Number(item.id) === Number(idViagem));
+      const v = obterViagensPermitidas().find(item => Number(item.id) === Number(idViagem));
       if (!v) return;
 
       document.getElementById('editViagemId').value = v.id;
@@ -2655,7 +2758,7 @@
       const dtFiltro = document.getElementById('pesqViagemData')?.value || '';
       const placaFiltro = (document.getElementById('pesqViagemPlaca')?.value || '').trim().toUpperCase();
 
-      const filtradas = listaViagensFrotas.filter(v => {
+      const filtradas = obterViagensPermitidas().filter(v => {
         if (dtFiltro) {
           const dtIni = parseDateToYMD(v.data_inicial);
           const dtFim = parseDateToYMD(v.data_final);
@@ -2743,7 +2846,7 @@
       const tbody = document.getElementById('tbodyPostosModal');
       if (!tbody) return;
 
-      const lista = listaPostosAbastecimento || [];
+      const lista = (listaPostosAbastecimento || []).filter(p => localPertenceAoAcesso(p.cidade));
       if (lista.length === 0) {
         tbody.innerHTML = '<tr><td colspan="4" class="py-5 text-center text-slate-400 font-semibold">Nenhum posto cadastrado ainda.</td></tr>';
         return;
@@ -2867,7 +2970,7 @@
     }
 
     function prepararEdicaoCombustivel(id) {
-      const item = (listaCombustivel || []).find(c => Number(c.id) === Number(id));
+      const item = obterCombustivelPermitido().find(c => Number(c.id) === Number(id));
       if (!item) return;
 
       document.getElementById('combEditId').value = item.id;
@@ -2973,7 +3076,7 @@
 
       const termo = (document.getElementById('searchCombustivelLista')?.value || '').trim().toLowerCase();
 
-      const ordenados = [...(listaCombustivel || [])].sort((a, b) => {
+      const ordenados = [...obterCombustivelPermitido()].sort((a, b) => {
         const dA = parseDateToYMD(a.data);
         const dB = parseDateToYMD(b.data);
         if (dA !== dB) return dB.localeCompare(dA);
@@ -3052,7 +3155,7 @@
     }
 
     function prepararEdicaoManutencao(id) {
-      const item = (listaManutencoes || []).find(m => Number(m.id) === Number(id));
+      const item = obterManutencoesPermitidas().find(m => Number(m.id) === Number(id));
       if (!item) return;
 
       document.getElementById('manutEditId').value = item.id;
@@ -3158,7 +3261,7 @@
 
       const placaFiltro = (document.getElementById('searchManutencaoPlaca')?.value || '').trim().toUpperCase();
 
-      const ordenados = [...(listaManutencoes || [])].sort((a, b) => {
+      const ordenados = [...obterManutencoesPermitidas()].sort((a, b) => {
         const dA = parseDateToYMD(a.data);
         const dB = parseDateToYMD(b.data);
         if (dA !== dB) return dB.localeCompare(dA);
