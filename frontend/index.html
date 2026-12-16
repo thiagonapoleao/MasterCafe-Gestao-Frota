@@ -2250,7 +2250,7 @@
 
     const instanciadosGraficosVeiculos = {};
 
-    function desenharBadgeCorporativoRotulo(ctx, texto, x, y, rotacionadoVertical = true) {
+    function desenharBadgeCorporativoRotulo(ctx, texto, x, y, rotacaoRad = Math.PI / 2) {
       ctx.save();
       ctx.font = '700 9.5px Inter, system-ui, -apple-system, sans-serif';
       const larguraTexto = ctx.measureText(texto).width;
@@ -2258,8 +2258,8 @@
       const padY = 3;
 
       ctx.translate(x, y);
-      if (rotacionadoVertical) {
-        ctx.rotate(-Math.PI / 2);
+      if (rotacaoRad !== 0) {
+        ctx.rotate(rotacaoRad);
       }
 
       const w = larguraTexto + padX * 2;
@@ -2319,8 +2319,6 @@
             ctx.font = '700 10px Inter, system-ui, -apple-system, sans-serif';
             const larguraLabel = ctx.measureText(label).width;
 
-            // Se a barra tiver altura suficiente para o rótulo vertical interno com folga, desenha dentro;
-            // se a barra for pequena, exibe um badge corporativo acima do topo sem comprometer a leitura.
             if (alturaBarra >= larguraLabel + 14) {
               const centroY = topoBarra + (baseBarra - topoBarra) / 2;
               ctx.save();
@@ -2332,8 +2330,8 @@
               ctx.fillText(label, 0, 0);
               ctx.restore();
             } else {
-              const yAcima = Math.max(topoBarra - 12, 12);
-              desenharBadgeCorporativoRotulo(ctx, label, centroX, yAcima, false);
+              const yAcima = Math.max(topoBarra - 18, 18);
+              desenharBadgeCorporativoRotulo(ctx, label, centroX, yAcima, Math.PI / 2);
             }
           });
         });
@@ -2382,7 +2380,7 @@
           responsive: true,
           maintainAspectRatio: false,
           layout: {
-            padding: { top: 24, right: 8, left: 4, bottom: 0 }
+            padding: { top: 28, right: 8, left: 4, bottom: 0 }
           },
           plugins: {
             legend: {
@@ -2412,7 +2410,7 @@
             },
             y: {
               beginAtZero: true,
-              suggestedMax: maiorValor > 0 ? maiorValor * 1.2 : undefined,
+              suggestedMax: maiorValor > 0 ? maiorValor * 1.25 : undefined,
               grid: { color: '#f1f5f9' },
               ticks: {
                 font: { size: 10 },
@@ -4041,4 +4039,3 @@
 </body>
 
 </html>
-  
