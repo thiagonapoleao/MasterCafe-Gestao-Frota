@@ -709,7 +709,7 @@
                   </span>
                 </h3>
                 <p class="text-[11px] text-slate-500">
-                  Correia/Corrente: a cada 60.000 km (Carro/Van) · Óleo: 10.000 km (Carro/Van), 1.000 km (Moto) e 15.000 km (Caminhão) — base no último serviço e KM atual
+                  Troca a cada 60.000 km (Correia/Corrente) e Óleo (10.000 km Carro/Van, 1.000 km Moto, 15.000 km Caminhão) · Alerta faltando 100 km (Carro/Van), 300 km (Caminhão) e 50 km (Moto)
                 </p>
               </div>
             </div>
@@ -2163,17 +2163,16 @@
         const isCaminhao = tipoNorm.includes('caminh') || tipoNorm.includes('truck') || tipoNorm.includes('cavalo');
 
         const kmAtual = obterKmAtualPorPlaca(placa);
+        if (kmAtual <= 0) return;
+
         const manutsPlaca = manutOrdenadas.filter(m => limparPlacaAcesso(m.placa) === placa);
 
-        let intervaloOleo = 10000;
-        let margemOleo = 1000;
-        if (isMoto) {
-          intervaloOleo = 1000;
-          margemOleo = 200;
-        } else if (isCaminhao) {
-          intervaloOleo = 15000;
-          margemOleo = 1500;
-        }
+        // Regra de antecedência do alerta (faltando X km):
+        // - Carro / Van: 100 km
+        // - Caminhão: 300 km
+        // - Moto: 50 km
+        const antecedenciaAlerta = isMoto ? 50 : (isCaminhao ? 300 : 100);
+        const intervaloOleo = isMoto ? 1000 : (isCaminhao ? 15000 : 10000);
 
         const ultimaOleo = manutsPlaca.find(m => {
           const txt = `${m.descricao_servico || ''} ${m.observacao || ''}`.toLowerCase();
@@ -2184,11 +2183,11 @@
           const kmUltOleo = Number(ultimaOleo.km) || 0;
           const proxKmOleo = kmUltOleo + intervaloOleo;
           const restanteOleo = proxKmOleo - kmAtual;
-          if (kmAtual > 0 && restanteOleo <= margemOleo) {
+          if (restanteOleo <= antecedenciaAlerta) {
             alertas.push({
               placa,
               veiculo: info.veiculo,
-              servico: `Troca de Óleo (${intervaloOleo.toLocaleString('pt-BR')} km)`,
+              servico: `Troca de Óleo (${intervaloOleo.toLocaleString('pt-BR')} km · aviso ${antecedenciaAlerta} km)`,
               kmAtual,
               proxKm: proxKmOleo,
               restante: restanteOleo,
@@ -2197,9 +2196,8 @@
           }
         }
 
-        if (!isMoto && !isCaminhao) {
+        if (!isMoto) {
           const intervaloCorreia = 60000;
-          const margemCorreia = 5000;
           const ultimaCorreia = manutsPlaca.find(m => {
             const txt = `${m.descricao_servico || ''} ${m.observacao || ''}`.toLowerCase();
             return txt.includes('correia') || txt.includes('corrente') || txt.includes('dentada') || txt.includes('comando');
@@ -2209,11 +2207,11 @@
             const kmUltCorr = Number(ultimaCorreia.km) || 0;
             const proxKmCorr = kmUltCorr + intervaloCorreia;
             const restanteCorr = proxKmCorr - kmAtual;
-            if (kmAtual > 0 && restanteCorr <= margemCorreia) {
+            if (restanteCorr <= antecedenciaAlerta) {
               alertas.push({
                 placa,
                 veiculo: info.veiculo,
-                servico: 'Correia Dentada / Corrente de Comando (60.000 km)',
+                servico: `Correia Dentada / Corrente de Comando (60.000 km · aviso ${antecedenciaAlerta} km)`,
                 kmAtual,
                 proxKm: proxKmCorr,
                 restante: restanteCorr,
