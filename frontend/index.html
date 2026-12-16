@@ -2250,18 +2250,19 @@
 
     const instanciadosGraficosVeiculos = {};
 
-    const pluginValoresEmBarras = {
+   const pluginValoresEmBarras = {
       id: 'pluginValoresEmBarras',
       afterDatasetsDraw(chart) {
         const { ctx } = chart;
         ctx.save();
-        ctx.font = 'bold 10px Inter, system-ui, sans-serif';
+        ctx.font = '700 10px Inter, system-ui, -apple-system, sans-serif';
         ctx.textAlign = 'center';
         ctx.textBaseline = 'middle';
 
         chart.data.datasets.forEach((dataset, datasetIndex) => {
           const meta = chart.getDatasetMeta(datasetIndex);
           if (!meta || meta.hidden) return;
+
           meta.data.forEach((barElement, index) => {
             const rawVal = Number(dataset.data[index]) || 0;
             if (rawVal <= 0) return;
@@ -2273,18 +2274,30 @@
             const topoBarra = barElement.y;
             const baseBarra = barElement.base;
             const alturaBarra = Math.abs(baseBarra - topoBarra);
-
-            if (alturaBarra < 18) return;
-
-            const centroY = topoBarra + (baseBarra - topoBarra) / 2;
             const centroX = barElement.x;
 
-            ctx.save();
-            ctx.translate(centroX, centroY);
-            ctx.rotate(-Math.PI / 2);
-            ctx.fillStyle = '#ffffff';
-            ctx.fillText(label, 0, 0);
-            ctx.restore();
+            // Limiar corporativo: se a barra for alta o bastante para acomodar o texto vertical interno,
+            // renderiza dentro; se for pequena, posiciona acima do topo com halo branco para leitura imediata.
+            const cabeDentroNaVertical = alturaBarra >= 48;
+
+            if (cabeDentroNaVertical) {
+              const centroY = topoBarra + (baseBarra - topoBarra) / 2;
+              ctx.save();
+              ctx.translate(centroX, centroY);
+              ctx.rotate(-Math.PI / 2);
+              ctx.fillStyle = '#ffffff';
+              ctx.fillText(label, 0, 0);
+              ctx.restore();
+            } else {
+              const posYAcima = Math.max(topoBarra - 10, 10);
+              ctx.save();
+              ctx.fillStyle = '#0f172a';
+              ctx.strokeStyle = 'rgba(255, 255, 255, 0.92)';
+              ctx.lineWidth = 3;
+              ctx.strokeText(label, centroX, posYAcima);
+              ctx.fillText(label, centroX, posYAcima);
+              ctx.restore();
+            }
           });
         });
 
@@ -2292,11 +2305,78 @@
       }
     };
 
-    function destruirGraficosPorPrefixo(prefixo) {
-      Object.keys(instanciadosGraficosVeiculos).forEach(chave => {
-        if (chave.startsWith(prefixo)) {
-          instanciadosGraficosVeiculos[chave].destroy();
-          delete instanciadosGraficosVeiculos[chave];
+    function montarOuAtualizarGraficoBarras(canvasId, labels, valores, corBarra, tituloLegenda, formatoRotulo = 'moeda') {
+      const canvas = document.getElementById(canvasId);
+      if (!canvas || typeof Chart === 'undefined') return;
+
+      if (instanciadosGraficosVeiculos[canvasId]) {
+        instanciadosGraficosVeiculos[canvasId].destroy();
+      }
+
+      const listaValores = Array.isArray(valores) ? valores.map(v => Number(v) || 0) : [];
+      const maiorValor = Math.max(0, ...listaValores);
+
+      instanciadosGraficosVeiculos[canvasId] = new Chart(canvas.getContext('2d'), {
+        type: 'bar',
+        data: {
+          labels,
+          datasets: [{
+            label: tituloLegenda,
+            data: listaValores,
+            backgroundColor: corBarra,
+            hoverBackgroundColor: corBarra,
+            __formatoRotulo: formatoRotulo,
+            borderRadius: 6,
+            borderSkipped: false,
+            maxBarThickness: 38
+          }]
+        },
+        plugins: [pluginValoresEmBarras],
+        options: {
+          responsive: true,
+          maintainAspectRatio: false,
+          layout: {
+            padding: { top: 22, right: 6, left: 2, bottom: 0 }
+          },
+          plugins: {
+            legend: {
+              display: false
+            },
+            tooltip: {
+              backgroundColor: '#0f172a',
+              titleColor: '#f8fafc',
+              bodyColor: '#e2e8f0',
+              padding: 10,
+              cornerRadius: 8,
+              callbacks: {
+                label: (ctx) => {
+                  const val = Number(ctx.parsed?.y) || 0;
+                  const rotulo = formatoRotulo === 'litros'
+                    ? `${formatarNumeroBr(val, 2)} L`
+                    : formatCurrency(val);
+                  return `${tituloLegenda}: ${rotulo}`;
+                }
+              }
+            }
+          },
+          scales: {
+            x: {
+              grid: { display: false },
+              ticks: { font: { size: 10, weight: 'bold' }, color: '#475569' }
+            },
+            y: {
+              beginAtZero: true,
+              suggestedMax: maiorValor > 0 ? maiorValor * 1.16 : undefined,
+              grid: { color: '#f1f5f9' },
+              ticks: {
+                font: { size: 10 },
+                color: '#64748b',
+                callback: (val) => formatoRotulo === 'litros'
+                  ? `${formatarNumeroBr(val, 0)} L`
+                  : formatCurrency(val)
+              }
+            }
+          }
         }
       });
     }
