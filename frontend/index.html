@@ -2248,9 +2248,9 @@
       return alertas.sort((a, b) => a.restante - b.restante);
     }
 
-    const instanciadosGraficosVeiculos = {};
+  const instanciadosGraficosVeiculos = {};
 
-    function desenharBadgeCorporativoRotulo(ctx, texto, x, y, rotacaoRad = Math.PI / 2) {
+    function desenharBadgeCorporativoRotulo(ctx, texto, x, y, rotacaoRad = -Math.PI / 2) {
       ctx.save();
       ctx.font = '700 9.5px Inter, system-ui, -apple-system, sans-serif';
       const larguraTexto = ctx.measureText(texto).width;
@@ -2330,8 +2330,8 @@
               ctx.fillText(label, 0, 0);
               ctx.restore();
             } else {
-              const yAcima = Math.max(topoBarra - 18, 18);
-              desenharBadgeCorporativoRotulo(ctx, label, centroX, yAcima, Math.PI / 2);
+              const yAcima = Math.max(topoBarra - 24, 24);
+              desenharBadgeCorporativoRotulo(ctx, label, centroX, yAcima, -Math.PI / 2);
             }
           });
         });
