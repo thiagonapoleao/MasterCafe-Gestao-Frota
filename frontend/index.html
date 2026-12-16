@@ -8,6 +8,7 @@
   <title>dashbord_frota - Gestão de Frotas</title>
   <script src="https://cdn.tailwindcss.com"></script>
   <script src="https://unpkg.com/lucide@latest"></script>
+  <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
   <script>
     window.__stPendingRequests = {};
     window.__stInitialDataLoaded = false;
@@ -824,6 +825,61 @@
                 </thead>
                 <tbody id="tbodyConsumoPorTipoVeiculo" class="divide-y divide-slate-100"></tbody>
               </table>
+            </div>
+          </div>
+        </section>
+
+        <!-- GRÁFICOS EM BARRAS DE COMBUSTÍVEL POR MÊS (COM VALORES NAS BARRAS) -->
+        <section class="grid grid-cols-1 lg:grid-cols-2 gap-4">
+          <div class="bg-white p-4 rounded-2xl border border-slate-200 shadow-sm space-y-3">
+            <div class="flex items-center justify-between pb-2 border-b border-slate-100">
+              <div>
+                <h3 class="text-sm font-extrabold text-slate-900">Valor Gasto por Mês com Combustível</h3>
+                <p class="text-[11px] text-slate-500">Evolução mensal em R$ no ano selecionado</p>
+              </div>
+              <span class="text-[10px] font-bold px-2 py-0.5 rounded-full bg-amber-50 text-amber-800 border border-amber-200">R$ / Mês</span>
+            </div>
+            <div class="relative h-64 w-full">
+              <canvas id="chartValorMesCombustivel"></canvas>
+            </div>
+          </div>
+
+          <div class="bg-white p-4 rounded-2xl border border-slate-200 shadow-sm space-y-3">
+            <div class="flex items-center justify-between pb-2 border-b border-slate-100">
+              <div>
+                <h3 class="text-sm font-extrabold text-slate-900">Valor Gasto por Mês por Posto de Abastecimento</h3>
+                <p class="text-[11px] text-slate-500">Comparativo mensal em R$ por posto no ano selecionado</p>
+              </div>
+              <span class="text-[10px] font-bold px-2 py-0.5 rounded-full bg-sky-50 text-sky-800 border border-sky-200">R$ / Posto</span>
+            </div>
+            <div class="relative h-64 w-full">
+              <canvas id="chartValorMesPorPosto"></canvas>
+            </div>
+          </div>
+
+          <div class="bg-white p-4 rounded-2xl border border-slate-200 shadow-sm space-y-3">
+            <div class="flex items-center justify-between pb-2 border-b border-slate-100">
+              <div>
+                <h3 class="text-sm font-extrabold text-slate-900">Valor Gasto por Mês por Tipo de Combustível</h3>
+                <p class="text-[11px] text-slate-500">Comparativo mensal em R$ por combustível no ano selecionado</p>
+              </div>
+              <span class="text-[10px] font-bold px-2 py-0.5 rounded-full bg-emerald-50 text-emerald-800 border border-emerald-200">R$ / Tipo</span>
+            </div>
+            <div class="relative h-64 w-full">
+              <canvas id="chartValorMesPorTipoComb"></canvas>
+            </div>
+          </div>
+
+          <div class="bg-white p-4 rounded-2xl border border-slate-200 shadow-sm space-y-3">
+            <div class="flex items-center justify-between pb-2 border-b border-slate-100">
+              <div>
+                <h3 class="text-sm font-extrabold text-slate-900">Quantidade de Litros por Mês por Tipo de Combustível</h3>
+                <p class="text-[11px] text-slate-500">Volume mensal em litros (L) por combustível no ano selecionado</p>
+              </div>
+              <span class="text-[10px] font-bold px-2 py-0.5 rounded-full bg-indigo-50 text-indigo-800 border border-indigo-200">Litros / Tipo</span>
+            </div>
+            <div class="relative h-64 w-full">
+              <canvas id="chartLitrosMesPorTipoComb"></canvas>
             </div>
           </div>
         </section>
@@ -2197,6 +2253,187 @@
       return alertas.sort((a, b) => a.restante - b.restante);
     }
 
+    const instanciadosGraficosVeiculos = {};
+
+    const pluginValoresEmBarras = {
+      id: 'pluginValoresEmBarras',
+      afterDatasetsDraw(chart) {
+        const { ctx } = chart;
+        ctx.save();
+        ctx.font = 'bold 10px Inter, system-ui, sans-serif';
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'bottom';
+        ctx.fillStyle = '#0f172a';
+
+        chart.data.datasets.forEach((dataset, datasetIndex) => {
+          const meta = chart.getDatasetMeta(datasetIndex);
+          if (!meta || meta.hidden) return;
+          meta.data.forEach((barElement, index) => {
+            const rawVal = Number(dataset.data[index]) || 0;
+            if (rawVal <= 0) return;
+            const label = dataset.__formatoRotulo === 'litros'
+              ? `${formatarNumeroBr(rawVal, 1)} L`
+              : formatCurrency(rawVal);
+            ctx.fillText(label, barElement.x, barElement.y - 3);
+          });
+        });
+
+        ctx.restore();
+      }
+    };
+
+    function montarOuAtualizarGraficoBarras(canvasId, labels, datasets, formatoRotulo = 'moeda') {
+      const canvas = document.getElementById(canvasId);
+      if (!canvas || typeof Chart === 'undefined') return;
+
+      if (instanciadosGraficosVeiculos[canvasId]) {
+        instanciadosGraficosVeiculos[canvasId].destroy();
+      }
+
+      const datasetsPreparados = (datasets || []).map(ds => ({
+        ...ds,
+        __formatoRotulo: formatoRotulo,
+        borderRadius: 6,
+        maxBarThickness: 36
+      }));
+
+      instanciadosGraficosVeiculos[canvasId] = new Chart(canvas.getContext('2d'), {
+        type: 'bar',
+        data: { labels, datasets: datasetsPreparados },
+        plugins: [pluginValoresEmBarras],
+        options: {
+          responsive: true,
+          maintainAspectRatio: false,
+          layout: {
+            padding: { top: 18 }
+          },
+          plugins: {
+            legend: {
+              display: datasetsPreparados.length > 1 || Boolean(datasetsPreparados[0]?.label),
+              position: 'top',
+              labels: {
+                boxWidth: 10,
+                font: { size: 10, weight: 'bold' }
+              }
+            },
+            tooltip: {
+              callbacks: {
+                label: (ctx) => {
+                  const val = Number(ctx.parsed?.y) || 0;
+                  const rotulo = formatoRotulo === 'litros'
+                    ? `${formatarNumeroBr(val, 2)} L`
+                    : formatCurrency(val);
+                  return `${ctx.dataset.label ? ctx.dataset.label + ': ' : ''}${rotulo}`;
+                }
+              }
+            }
+          },
+          scales: {
+            x: {
+              grid: { display: false },
+              ticks: { font: { size: 10, weight: 'bold' }, color: '#475569' }
+            },
+            y: {
+              beginAtZero: true,
+              grid: { color: '#f1f5f9' },
+              ticks: {
+                font: { size: 10 },
+                color: '#64748b',
+                callback: (val) => formatoRotulo === 'litros'
+                  ? `${formatarNumeroBr(val, 0)} L`
+                  : formatCurrency(val)
+              }
+            }
+          }
+        }
+      });
+    }
+
+    function renderizarGraficosDashboardVeiculos(combAno) {
+      const mesesLabels = ['Jan', 'Fev', 'Mar', 'Abr', 'Mai', 'Jun', 'Jul', 'Ago', 'Set', 'Out', 'Nov', 'Dez'];
+      const mesesChaves = ['01', '02', '03', '04', '05', '06', '07', '08', '09', '10', '11', '12'];
+      const paletaCores = ['#0284c7', '#d97706', '#059669', '#4f46e5', '#e11d48', '#0891b2', '#7c3aed', '#65a30d'];
+
+      const registros = Array.isArray(combAno) ? combAno : [];
+
+      const valoresPorMes = mesesChaves.map(m => {
+        return registros
+          .filter(c => parseDateToYMD(c.data).substring(5, 7) === m)
+          .reduce((acc, c) => acc + (Number(c.valor) || 0), 0);
+      });
+      montarOuAtualizarGraficoBarras(
+        'chartValorMesCombustivel',
+        mesesLabels,
+        [{
+          label: 'Total Combustível (R$)',
+          data: valoresPorMes,
+          backgroundColor: '#d97706'
+        }],
+        'moeda'
+      );
+
+      const postosUnicos = [...new Set(
+        registros.map(c => String(c.posto_de_abastecimento || '').trim() || 'Não informado')
+      )];
+      const datasetsPostos = postosUnicos.map((posto, idx) => ({
+        label: posto,
+        data: mesesChaves.map(m => registros
+          .filter(c =>
+            parseDateToYMD(c.data).substring(5, 7) === m &&
+            (String(c.posto_de_abastecimento || '').trim() || 'Não informado') === posto
+          )
+          .reduce((acc, c) => acc + (Number(c.valor) || 0), 0)
+        ),
+        backgroundColor: paletaCores[idx % paletaCores.length]
+      }));
+      montarOuAtualizarGraficoBarras(
+        'chartValorMesPorPosto',
+        mesesLabels,
+        datasetsPostos.length > 0 ? datasetsPostos : [{ label: 'Sem dados', data: Array(12).fill(0), backgroundColor: '#cbd5e1' }],
+        'moeda'
+      );
+
+      const tiposCombUnicos = [...new Set(
+        registros.map(c => String(c.combustivel || '').trim() || 'Não informado')
+      )];
+
+      const datasetsValorTipo = tiposCombUnicos.map((tipoComb, idx) => ({
+        label: tipoComb,
+        data: mesesChaves.map(m => registros
+          .filter(c =>
+            parseDateToYMD(c.data).substring(5, 7) === m &&
+            (String(c.combustivel || '').trim() || 'Não informado') === tipoComb
+          )
+          .reduce((acc, c) => acc + (Number(c.valor) || 0), 0)
+        ),
+        backgroundColor: paletaCores[idx % paletaCores.length]
+      }));
+      montarOuAtualizarGraficoBarras(
+        'chartValorMesPorTipoComb',
+        mesesLabels,
+        datasetsValorTipo.length > 0 ? datasetsValorTipo : [{ label: 'Sem dados', data: Array(12).fill(0), backgroundColor: '#cbd5e1' }],
+        'moeda'
+      );
+
+      const datasetsLitrosTipo = tiposCombUnicos.map((tipoComb, idx) => ({
+        label: tipoComb,
+        data: mesesChaves.map(m => registros
+          .filter(c =>
+            parseDateToYMD(c.data).substring(5, 7) === m &&
+            (String(c.combustivel || '').trim() || 'Não informado') === tipoComb
+          )
+          .reduce((acc, c) => acc + (Number(c.litros) || 0), 0)
+        ),
+        backgroundColor: paletaCores[idx % paletaCores.length]
+      }));
+      montarOuAtualizarGraficoBarras(
+        'chartLitrosMesPorTipoComb',
+        mesesLabels,
+        datasetsLitrosTipo.length > 0 ? datasetsLitrosTipo : [{ label: 'Sem dados', data: Array(12).fill(0), backgroundColor: '#cbd5e1' }],
+        'litros'
+      );
+    }
+
     function atualizarDashboardVeiculos() {
       const hojeIso = obterDataHojeIsoLocal();
       const anoSel = document.getElementById('filtroDashVeicAno')?.value || hojeIso.substring(0, 4);
@@ -2329,6 +2566,8 @@
       preencherTabelaAgrupada('tbodyConsumoPorPosto', combMes, 'posto_de_abastecimento', 'Não informado');
       preencherTabelaAgrupada('tbodyConsumoPorCombustivel', combMes, 'combustivel', 'Não informado');
       preencherTabelaAgrupada('tbodyConsumoPorTipoVeiculo', combMes, 'tipo', 'Não informado');
+
+      renderizarGraficosDashboardVeiculos(combAno);
 
       const mapaVeiculos = new Map();
       const garantirVeiculoResumo = (placa, veiculo, tipo) => {
