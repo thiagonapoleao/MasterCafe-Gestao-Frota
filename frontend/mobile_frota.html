@@ -312,7 +312,7 @@
             </div>
             <div>
               <h3 class="text-sm font-extrabold text-slate-900">1. Escolha o Veículo</h3>
-              <p id="subtituloFiltroFrota" class="text-[11px] text-slate-500">Selecione a placa disponível</p>
+              <p id="subtituloFiltroFrota" class="text-[11px] text-slate-500">Digite para buscar ou selecione na pré-lista</p>
             </div>
           </div>
           <span id="badgeQtdVeiculosDisponiveis"
@@ -321,12 +321,23 @@
           </span>
         </div>
 
-        <div>
+        <div class="relative placa-combobox-wrapper">
           <label class="block text-xs font-bold text-slate-700 mb-1.5">Veículo (Placa - Descrição) *</label>
-          <select id="selectVeiculoFrota" onchange="aoSelecionarVeiculoMobile()"
-            class="w-full text-sm font-bold rounded-2xl border border-slate-300 bg-white px-3.5 py-3 text-slate-900 focus:outline-none focus:ring-2 focus:ring-sky-500">
-            <option value="">-- Selecione um veículo --</option>
-          </select>
+          <input type="hidden" id="selectVeiculoFrota" value="">
+          <div class="relative">
+            <input type="text" id="buscaVeiculoFrota" autocomplete="off"
+              placeholder="Digite a placa ou modelo para procurar..."
+              onfocus="abrirListaVeiculosMobile()"
+              oninput="filtrarListaVeiculosMobile()"
+              class="w-full text-sm font-bold uppercase rounded-2xl border border-slate-300 bg-white pl-3.5 pr-10 py-3 text-slate-900 focus:outline-none focus:ring-2 focus:ring-sky-500">
+            <button type="button" onclick="alternarListaVeiculosMobile()" title="Abrir pré-lista"
+              class="absolute right-2.5 top-1/2 -translate-y-1/2 p-1 rounded-lg text-slate-400 hover:text-slate-700 cursor-pointer">
+              <i data-lucide="chevron-down" class="w-4 h-4"></i>
+            </button>
+          </div>
+          <div id="dropdownVeiculosFrota"
+            class="hidden absolute left-0 right-0 top-full mt-1 z-50 max-h-56 overflow-y-auto rounded-2xl border border-slate-200 bg-white shadow-xl divide-y divide-slate-100">
+          </div>
         </div>
 
         <div id="alertaVeiculoEmUso"
@@ -425,6 +436,7 @@
     };
 
     let viagemAtivaCondutor = null;
+    let veiculosFiltradosCache = [];
 
     function decodificarBase64Utf8(b64Str) {
       if (!b64Str) return {};
@@ -591,12 +603,13 @@
     }
 
     function popularSelectVeiculosMobile() {
-      const sel = document.getElementById("selectVeiculoFrota");
+      const hiddenEl = document.getElementById("selectVeiculoFrota");
+      const inputBusca = document.getElementById("buscaVeiculoFrota");
       const subEl = document.getElementById("subtituloFiltroFrota");
       const badgeEl = document.getElementById("badgeQtdVeiculosDisponiveis");
-      if (!sel) return;
+      if (!hiddenEl || !inputBusca) return;
 
-      const valorAnterior = sel.value;
+      const valorAnterior = limparPlaca(hiddenEl.value);
       const user = estadoApp.user || {};
       const acessoBruto = String(user.acesso || "Geral").trim();
       const acessoNorm = normalizarTexto(acessoBruto);
@@ -604,19 +617,49 @@
 
       if (subEl) {
         subEl.innerText = acessoGeral
-          ? "Acesso Geral: todos os veículos da frota"
-          : `Base: ${acessoBruto} (somente veículos desta cidade)`;
+          ? "Acesso Geral: digite para buscar ou escolha na pré-lista"
+          : `Base: ${acessoBruto} (digite ou escolha na pré-lista)`;
       }
 
-      const veiculosFiltrados = (estadoApp.frota || []).filter(v => {
+      veiculosFiltradosCache = (estadoApp.frota || []).filter(v => {
         if (acessoGeral) return true;
         const pernoiteNorm = normalizarTexto(v.local_pernoite);
         return pernoiteNorm === acessoNorm || pernoiteNorm.includes(acessoNorm) || acessoNorm.includes(pernoiteNorm);
       });
 
       if (badgeEl) {
-        badgeEl.innerText = `${veiculosFiltrados.length} veículo(s)`;
+        badgeEl.innerText = `${veiculosFiltradosCache.length} veículo(s)`;
       }
+
+      if (veiculosFiltradosCache.length === 0) {
+        hiddenEl.value = "";
+        inputBusca.value = "";
+        inputBusca.placeholder = `Nenhum veículo cadastrado para ${acessoBruto}`;
+        aoSelecionarVeiculoMobile();
+        return;
+      }
+
+      inputBusca.placeholder = "Digite a placa ou modelo para procurar...";
+
+      if (valorAnterior && veiculosFiltradosCache.some(v => limparPlaca(v.placa) === valorAnterior)) {
+        const obj = veiculosFiltradosCache.find(v => limparPlaca(v.placa) === valorAnterior);
+        hiddenEl.value = valorAnterior;
+        inputBusca.value = `${valorAnterior} - ${String(obj?.descricao || "").trim()}`;
+      } else {
+        hiddenEl.value = "";
+        inputBusca.value = "";
+      }
+
+      aoSelecionarVeiculoMobile();
+    }
+
+    function renderizarDropdownVeiculosMobile() {
+      const drop = document.getElementById("dropdownVeiculosFrota");
+      const inputBusca = document.getElementById("buscaVeiculoFrota");
+      if (!drop || !inputBusca) return;
+
+      const termo = normalizarTexto(inputBusca.value);
+      const termoPlaca = limparPlaca(inputBusca.value);
 
       const mapaOcupados = new Map();
       (estadoApp.viagens_abertas || []).forEach(va => {
@@ -624,31 +667,86 @@
         if (p) mapaOcupados.set(p, va);
       });
 
-      if (veiculosFiltrados.length === 0) {
-        sel.innerHTML = `<option value="">Nenhum veículo cadastrado para ${acessoBruto}</option>`;
-        aoSelecionarVeiculoMobile();
+      const lista = veiculosFiltradosCache.filter(v => {
+        if (!termo) return true;
+        const placa = limparPlaca(v.placa);
+        const desc = normalizarTexto(v.descricao);
+        return (termoPlaca && placa.includes(termoPlaca)) || desc.includes(termo);
+      });
+
+      if (lista.length === 0) {
+        drop.innerHTML = `<div class="px-3.5 py-2.5 text-xs text-slate-400">Nenhum veículo encontrado para "${inputBusca.value}".</div>`;
+        drop.classList.remove("hidden");
+        setTimeout(setStreamlitFrameHeight, 80);
         return;
       }
 
-      sel.innerHTML = '<option value="">-- Selecione um veículo --</option>';
-      veiculosFiltrados.forEach(v => {
+      drop.innerHTML = lista.slice(0, 40).map(v => {
         const placa = limparPlaca(v.placa);
         const desc = String(v.descricao || "").trim();
         const ocupada = mapaOcupados.get(placa);
+        const statusHtml = ocupada
+          ? `<span class="text-[10px] font-bold px-2 py-0.5 rounded-full bg-rose-100 text-rose-700 shrink-0">Em uso: ${ocupada.condutor}</span>`
+          : `<span class="text-[10px] font-bold px-2 py-0.5 rounded-full bg-emerald-50 text-emerald-700 shrink-0">Livre</span>`;
 
-        const opt = document.createElement("option");
-        opt.value = placa;
-        opt.textContent = ocupada
-          ? `${placa} - ${desc} [EM USO: ${ocupada.condutor}]`
-          : `${placa} - ${desc}`;
-        sel.appendChild(opt);
+        return `
+          <button type="button" data-placa="${placa}" data-desc="${desc.replace(/"/g, "&quot;")}"
+            class="w-full text-left px-3.5 py-2.5 hover:bg-sky-50 flex items-center justify-between gap-2 cursor-pointer transition">
+            <div class="min-w-0">
+              <span class="font-mono text-xs font-black text-slate-900">${placa}</span>
+              <span class="text-xs text-slate-600 ml-1.5 truncate">${desc}</span>
+            </div>
+            ${statusHtml}
+          </button>
+        `;
+      }).join("");
+
+      drop.querySelectorAll("button[data-placa]").forEach(btn => {
+        btn.addEventListener("mousedown", function(ev) {
+          ev.preventDefault();
+          const placa = this.getAttribute("data-placa") || "";
+          const desc = this.getAttribute("data-desc") || "";
+          document.getElementById("selectVeiculoFrota").value = placa;
+          inputBusca.value = desc ? `${placa} - ${desc}` : placa;
+          drop.classList.add("hidden");
+          aoSelecionarVeiculoMobile();
+        });
       });
 
-      if (valorAnterior && Array.from(sel.options).some(o => o.value === valorAnterior)) {
-        sel.value = valorAnterior;
-      }
+      drop.classList.remove("hidden");
+      setTimeout(setStreamlitFrameHeight, 80);
+    }
+
+    function abrirListaVeiculosMobile() {
+      renderizarDropdownVeiculosMobile();
+    }
+
+    function filtrarListaVeiculosMobile() {
+      const inputBusca = document.getElementById("buscaVeiculoFrota");
+      const hiddenEl = document.getElementById("selectVeiculoFrota");
+      const placaDigitada = limparPlaca(inputBusca?.value);
+      const matchExato = veiculosFiltradosCache.find(v => limparPlaca(v.placa) === placaDigitada);
+      hiddenEl.value = matchExato ? limparPlaca(matchExato.placa) : "";
+      renderizarDropdownVeiculosMobile();
       aoSelecionarVeiculoMobile();
     }
+
+    function alternarListaVeiculosMobile() {
+      const drop = document.getElementById("dropdownVeiculosFrota");
+      if (!drop) return;
+      if (!drop.classList.contains("hidden")) {
+        drop.classList.add("hidden");
+      } else {
+        renderizarDropdownVeiculosMobile();
+      }
+    }
+
+    document.addEventListener("click", function(e) {
+      if (!e.target.closest(".placa-combobox-wrapper")) {
+        const drop = document.getElementById("dropdownVeiculosFrota");
+        if (drop) drop.classList.add("hidden");
+      }
+    });
 
     function calcularPreviaProximoRv(placaLimpa, anoStr) {
       const prefixo = `RV-${placaLimpa}-${anoStr}-`;
